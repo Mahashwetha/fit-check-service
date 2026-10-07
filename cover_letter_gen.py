@@ -50,8 +50,11 @@ def _in_resume(fragment: str, resume_low: str) -> bool:
 def _links(resume_text: str) -> dict:
     gh = re.search(r"github\.com/([A-Za-z0-9-]+)", resume_text, re.I)
     li = re.search(r"linkedin\.com/in/([A-Za-z0-9%_-]+)", resume_text, re.I)
+    pf = re.search(r"(?:portfolio|website|site web)\s*:?\s*(?:https?://)?((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:/[\w./-]*)?)",
+                   resume_text, re.I)
     return {"github": f"https://github.com/{gh.group(1)}" if gh else "",
-            "linkedin": f"https://linkedin.com/in/{li.group(1).rstrip('-')}" if li else ""}
+            "linkedin": f"https://linkedin.com/in/{li.group(1).rstrip('-')}" if li else "",
+            "portfolio": f"https://{pf.group(1).rstrip('./')}" if pf else ""}
 
 
 def build_profile(resume_text: str, api_key: str = '') -> dict:
@@ -82,7 +85,7 @@ def valid_profile(profile, resume_text: str) -> bool:
     return (isinstance(profile, dict) and profile.get("version") == PROFILE_VERSION
             and profile.get("fingerprint") == resume_fingerprint(resume_text)
             and all(isinstance(profile.get(k, ''), str) and len(profile.get(k, '')) <= MAX_PARA
-                    for k in ("location", "projects_para", "github", "linkedin"))
+                    for k in ("location", "projects_para", "github", "linkedin", "portfolio"))
             and isinstance(profile.get("languages", []), list))
 
 
@@ -149,7 +152,8 @@ def _assemble(candidate_name: str, role: str, company: str, parts: dict, profile
     paragraphs += [_close_para(company, profile), "",
                    "Thank you for considering my application. I look forward to the possibility of speaking with you.",
                    ""]
-    links = [f"My GitHub profile: {profile['github']}" if profile.get('github') else "",
+    links = [f"My portfolio: {profile['portfolio']}" if profile.get('portfolio') else "",
+             f"My GitHub profile: {profile['github']}" if profile.get('github') else "",
              f"My LinkedIn profile: {profile['linkedin']}" if profile.get('linkedin') else ""]
     links = [l for l in links if l]
     if links:
@@ -180,4 +184,5 @@ def generate_cover_letter(url: str, title: str, company: str, resume_text: str, 
         candidate_name = 'the candidate'
     if not valid_profile(profile, resume_text):
         profile = build_profile(resume_text, api_key=api_key)
+    profile = {**profile, **_links(resume_text)}  # cheap regex; keeps older cached profiles current
     return _assemble(candidate_name, role, company_name, parts, profile), profile
