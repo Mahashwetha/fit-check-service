@@ -288,8 +288,22 @@ def _fetch_generic(url: str) -> tuple[str, str, str]:
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
 
-def score_fit(url: str, resume_text: str, title: str = '', company: str = '', api_key: str = '') -> dict:
-    """Fetch job description from URL and score fit against resume_text.
+JD_TEXT_MAX_CHARS = 12000
+
+
+def clean_jd_text(text: str) -> str:
+    """Normalise job description text sent by a client (e.g. the browser extension):
+    collapse whitespace and cap the length. Returns '' for None/empty input."""
+    if not text:
+        return ''
+    return ' '.join(str(text).split())[:JD_TEXT_MAX_CHARS]
+
+
+def score_fit(url: str, resume_text: str, title: str = '', company: str = '', api_key: str = '',
+              jd_text: str = '') -> dict:
+    """Score fit against resume_text. The job description comes from jd_text when the
+    client already has it (browser extension reading the rendered page, which works on
+    LinkedIn and other JS pages), otherwise it is fetched from url.
 
     Returns:
       {
@@ -305,7 +319,13 @@ def score_fit(url: str, resume_text: str, title: str = '', company: str = '', ap
         "url": str,
       }
     """
-    description, ld_title, ld_company = fetch_job_info(url)
+    jd_text = clean_jd_text(jd_text)
+    if len(jd_text) > 100:
+        description, ld_title, ld_company = jd_text, '', ''
+    elif url:
+        description, ld_title, ld_company = fetch_job_info(url)
+    else:
+        description, ld_title, ld_company = '', '', ''
     has_desc = bool(description and len(description) > 100)
 
     # Prefer ld+json metadata; never fall back to URL slug (produces garbage for UUID-based ATS)

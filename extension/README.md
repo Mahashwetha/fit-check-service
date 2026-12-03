@@ -1,0 +1,65 @@
+# Fit-Check browser extension
+
+Shows how well your resume fits a job as soon as you open the posting. It works in Comet, Chrome, Edge, Brave and other Chromium browsers (Manifest V3).
+
+The extension reads the job description from the page you are looking at and sends it with your resume to the fit-check service (`POST /fit-check` with `jd_text`). Because it reads the rendered page, it also works on LinkedIn and other JavaScript pages that the service cannot scrape from a URL.
+
+## Install in Comet
+
+1. Open `comet://extensions` (in Chrome: `chrome://extensions`).
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose this `extension` folder.
+4. The options page opens. Upload your resume (PDF or DOCX). Optionally add your Gemini API key.
+5. Pin the extension: click the puzzle icon in the toolbar, then the pin next to **Fit-Check**.
+
+After you change any file here, click the reload icon on the Fit-Check card in `comet://extensions`, then refresh the job tabs.
+
+## Use
+
+- **Automatic**: open a job posting on a supported site. A badge appears at the bottom right: "Checking fit...", then the score and verdict. Click it for matched, partial and missing skills, the company and role blurbs, and a Re-check button. The x hides it for that job.
+- **Any other page**: click the toolbar button, then **Check fit on this page**. It uses the page's JobPosting data (ld+json) when present, otherwise the main page text.
+- **Popup**: shows the result for the current tab, or the last job you checked.
+
+Results are cached per job (and per resume), so revisiting a job uses no quota. Uploading a new resume starts a fresh cache. Options has a **Clear cached results** button.
+
+## Supported sites (auto-check)
+
+| Site | Pages |
+|---|---|
+| LinkedIn | `/jobs/view/<id>`, and the side panel on `/jobs/search` and `/jobs/collections` (follows `currentJobId` as you click through jobs) |
+| Welcome to the Jungle | `/companies/<company>/jobs/<slug>` |
+| Indeed (`*.indeed.com`) | `/viewjob?jk=`, and the side panel on search results (`vjk=`) |
+| Greenhouse | `boards`/`job-boards` (`.eu`) `.greenhouse.io/<company>/jobs/<id>` |
+| Lever | `jobs.lever.co/<company>/<id>` (and `jobs.eu.lever.co`) |
+| Ashby | `jobs.ashbyhq.com/<company>/<id>` |
+| Workable | `apply.workable.com/<company>/j/<id>` |
+| SmartRecruiters | `jobs.smartrecruiters.com/<company>/<id>` |
+
+## Messages
+
+| Badge | Meaning |
+|---|---|
+| Fit-check server warming up (about 40s) | The free Render instance was asleep. The check continues on its own. |
+| Set your resume in options | No resume uploaded yet. |
+| Free daily limit reached | The shared free checks for your IP are used up today. Add your own Gemini key in options. |
+| No job description found | Nothing long enough to score on this page. Open the posting itself. |
+| Service unreachable | Network problem or wrong service URL. |
+
+## Privacy
+
+Your resume and Gemini key are stored only in this browser (`chrome.storage.local`). They are sent to the service URL in options with each check, the same way the web app sends them. The page text sent is only the job description that was extracted.
+
+## Files
+
+| File | Role |
+|---|---|
+| `manifest.json` | Permissions, content script matches |
+| `extract.js` | Per-site job description extraction (no browser APIs, can be pasted into a page console to test) |
+| `content.js` | Watches for job pages (including in-page navigation), debounces, shows the badge |
+| `background.js` | Calls the service, warm-up detection, per-job cache |
+| `popup.html/js` | Toolbar popup |
+| `options.html/js` | Resume, Gemini key, service URL, auto-check |
+
+## Testing extraction on a page
+
+Open a job page, open DevTools, paste the contents of `extract.js` into the console, then run `FitCheckExtract.extract()`. It returns the site, job key, title, company and the text that would be scored.

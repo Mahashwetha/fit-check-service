@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Fit-Check options</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 640px; margin: 32px auto; padding: 0 16px; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    .lead { color: #6b7280; margin-top: 0; }
+    fieldset { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
+    legend { font-weight: 600; padding: 0 6px; }
+    label { display: block; margin: 8px 0 4px; font-weight: 500; }
+    input[type=text], input[type=password], input[type=url] { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .hint { color: #6b7280; font-size: 12px; margin: 4px 0 0; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { border: 1px solid #111827; background: #111827; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+    button.sec { background: #fff; color: #111827; border-color: #d1d5db; }
+    .ok { color: #059669; } .bad { color: #b91c1c; }
+    #resumeInfo { margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Fit-Check</h1>
+  <p class="lead">See how well you fit a job as soon as you open the posting.</p>
+
+  <fieldset>
+    <legend>Resume</legend>
+    <input type="file" id="resumeFile" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+    <div id="resumeInfo" class="hint">No resume saved.</div>
+    <p class="hint">PDF or DOCX, up to 5 MB. Stored only in this browser and sent to the fit-check service with each check, like the web app does.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Checking</legend>
+    <label><input type="checkbox" id="autoCheck"> Check automatically when I open a job posting</label>
+    <p class="hint">Works on LinkedIn Jobs, Welcome to the Jungle, Indeed, Greenhouse, Lever, Ashby, Workable and SmartRecruiters. On any other page use the toolbar button and click "Check fit". Results are cached per job, so revisiting a job uses no quota.</p>
+
+    <label for="apiKey">Gemini API key (optional)</label>
+    <input type="password" id="apiKey" placeholder="Leave empty to use the free daily checks" autocomplete="off">
+    <p class="hint">Without a key you get the service's free checks per day. With your own key there is no daily cap. Get one at aistudio.google.com/apikey.</p>
+
+    <label for="serviceUrl">Service URL</label>
+    <input type="url" id="serviceUrl" placeholder="https://fit-check-service.onrender.com">
+    <p class="hint">Change only if you run your own copy (for example http://localhost:8010).</p>
+  </fieldset>
+
+  <div class="row">
+    <button id="save">Save</button>
+    <button id="test" class="sec">Test connection</button>
+    <button id="clear" class="sec">Clear cached results</button>
+    <span id="status"></span>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

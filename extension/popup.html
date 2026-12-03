@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Fit-Check</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; }
+    h1 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    h1 a { font-size: 12px; font-weight: 400; color: #2563eb; text-decoration: none; cursor: pointer; }
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+    .head { display: flex; gap: 10px; align-items: center; }
+    .score { min-width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+             font-weight: 700; font-size: 15px; color: #fff; background: #6b7280; }
+    .Strong { background: #059669; } .Good { background: #2563eb; } .Moderate { background: #d97706; } .Weak { background: #dc2626; }
+    .t { font-weight: 600; } .sub, .note { color: #6b7280; font-size: 12px; }
+    .rec { background: #f3f4f6; border-radius: 8px; padding: 6px 8px; margin-top: 8px; }
+    .chips { margin-top: 6px; } .chips b { font-size: 11px; text-transform: uppercase; }
+    .m { color: #059669; } .n { color: #dc2626; } .p { color: #d97706; }
+    .err { color: #92400e; }
+    .row { display: flex; gap: 8px; }
+    button { flex: 1; border: 1px solid #111827; background: #111827; color: #fff; border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
+    button.sec { background: #fff; color: #111827; border-color: #d1d5db; }
+    button:disabled { opacity: .5; cursor: default; }
+    .warnbox { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Fit-Check <a id="opts">Options</a></h1>
+  <div id="setup" class="warnbox" hidden>No resume set yet. <a href="#" id="setupLink">Upload it in Options</a>.</div>
+  <div id="label" class="note"></div>
+  <div id="out" class="card" hidden></div>
+  <div class="row">
+    <button id="check">Check fit on this page</button>
+    <button id="recheck" class="sec" hidden>Re-check</button>
+  </div>
+  <div id="msg" class="note" style="margin-top:8px"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

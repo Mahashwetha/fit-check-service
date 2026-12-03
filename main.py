@@ -3,7 +3,7 @@ Fit-Check Service — FastAPI app.
 
 Endpoints:
   GET  /                → HTML UI (single + multi-URL tabs)
-  POST /fit-check       → single job (multipart: url + resume file)
+  POST /fit-check       → single job (multipart: url and/or jd_text + resume file)
   POST /fit-check/batch → multiple jobs (multipart: urls + resume file)
   POST /fit-check/json  → single job (JSON body)
   GET  /health
@@ -14,6 +14,7 @@ import os
 from collections import defaultdict
 from datetime import date
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from typing import List
@@ -22,7 +23,16 @@ from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls
 
-app = FastAPI(title='Fit-Check Service', version='1.3')
+app = FastAPI(title='Fit-Check Service', version='1.4')
+
+# The browser extension calls the API from a chrome-extension:// origin (Chrome, Comet,
+# Edge, Brave). The web UI is same-origin and does not need CORS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r'^chrome-extension://[a-z]{32}$',
+    allow_methods=['GET', 'POST', 'OPTIONS'],
+    allow_headers=['*'],
+)
 
 # ── Per-IP daily quota ────────────────────────────────────────────────────────
 # Structure: { ip: {"count": int, "date": date} }
@@ -730,12 +740,17 @@ def index():
 @app.post('/fit-check')
 async def fit_check_upload(
     request: Request,
-    url: str = Form(...),
+    url: str = Form(''),
     title: str = Form(''),
     company: str = Form(''),
     api_key: str = Form(''),
+    jd_text: str = Form(''),
     resume: UploadFile = File(...),
 ):
+    # jd_text: job description already read from the page (browser extension);
+    # url is then only metadata. Without jd_text the description is fetched from url.
+    if not url.strip() and len(jd_text.strip()) < 100:
+        raise HTTPException(status_code=400, detail='Provide a job URL or the job description text (jd_text).')
     ip = _get_ip(request)
     if not api_key and not _check_quota(ip):
         raise HTTPException(status_code=429, detail='daily_limit_reached')
@@ -750,13 +765,15 @@ async def fit_check_upload(
     if len(resume_text.strip()) < 50:
         raise HTTPException(status_code=400, detail='Could not extract text from resume. Try a different file.')
     try:
-        result = score_fit(url, resume_text, title=title, company=company, api_key=api_key)
+        result = score_fit(url.strip(), resume_text, title=title, company=company, api_key=api_key,
+                           jd_text=jd_text)
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'Scoring failed: {e}')
     if not api_key:
         _increment_quota(ip)
+        result['free_remaining'] = max(0, DAILY_FREE_LIMIT - _quota[ip]['count'])
     return JSONResponse(content=result)
 
 
