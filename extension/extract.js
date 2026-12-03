@@ -293,13 +293,16 @@
       if (company && s.companyClean) company = s.companyClean(company);
     }
 
+    // A site-specific match is trusted even when short; whole-page text (which
+    // includes navigation and footers) is only a last resort.
+    const TRUST = 100; // same minimum the service uses
     const ld = s && s.noLd ? null : ldJob();
     if (ld) {
-      if (!text || text.length < 300) { if (ld.text.length > text.length) { text = ld.text; source = 'ld+json'; } }
+      if (text.length < TRUST && ld.text.length > text.length) { text = ld.text; source = 'ld+json'; }
       if (!title) title = ld.title;
       if (!company) company = ld.company;
     }
-    if (!text || text.length < 300) {
+    if (text.length < TRUST) {
       const main = genericMainText();
       if (main.length > text.length) { text = main; source = 'page text'; }
     }

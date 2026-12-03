@@ -8,7 +8,7 @@
   const DEBOUNCE_MS = 1500;   // wait for the new job panel to render
   const RETRY_MS = 700;
   const RETRIES = 8;
-  const MIN_JD_CHARS = 300;
+  const MIN_JD_CHARS = 120;  // short but real postings exist; the server needs > 100
 
   let currentKey = null;
   let debounceTimer = null;

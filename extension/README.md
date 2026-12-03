@@ -60,6 +60,27 @@ Your resume and Gemini key are stored only in this browser (`chrome.storage.loca
 | `popup.html/js` | Toolbar popup |
 | `options.html/js` | Resume, Gemini key, service URL, auto-check |
 
-## Testing extraction on a page
+## Tests
 
-Open a job page, open DevTools, paste the contents of `extract.js` into the console, then run `FitCheckExtract.extract()`. It returns the site, job key, title, company and the text that would be scored.
+Install once: `pip install -r requirements-dev.txt` then `python -m playwright install chromium`.
+
+**End to end (offline, about 90s):** `python -m pytest tests -q`
+
+`tests/extension/` loads this unpacked extension into Chromium and runs it against the real FastAPI app (only Gemini is mocked). Fixture job pages are served under the real site URLs, so the manifest's content-script matches apply. It covers:
+
+- auto-check on all 8 sites: the right text is sent (not navigation or footers), plus title, company, badge and expanded panel
+- LinkedIn side panel switching jobs without a reload (the old job's text stays visible for a moment and must not be scored)
+- short descriptions, per-job cache, new resume clears the cache, auto-check off, dismiss
+- no resume, free limit reached, own key bypassing the limit, cold start ("warming up"), service unreachable
+- manual check on a non-job page (ld+json) and on a page with no description
+- popup showing the last result, options page saving resume, key, URL and auto-check
+
+Set `FITCHECK_HEADED=1` to watch the browser.
+
+Not automated: the toolbar click itself (the browser does not let tests press it), which grants the popup access to pages on unsupported sites.
+
+**Live sites (real network):** `$env:FITCHECK_LIVE=1; python -m pytest tests/extension/test_live_sites.py -v -s`
+
+Takes the first posting listed on public Greenhouse, Lever, Ashby, Workable, SmartRecruiters and WTTJ boards and runs `extract.js` on it, failing if a site's markup changed. WTTJ refuses headless browsers (HTTP 403) and is reported as skipped. LinkedIn (needs sign-in) and Indeed (bot check) cannot be checked this way.
+
+**By hand on any page:** open DevTools, paste the contents of `extract.js` into the console, then run `FitCheckExtract.extract()`. It returns the site, job key, title, company, the text that would be scored and where it came from (`source`).

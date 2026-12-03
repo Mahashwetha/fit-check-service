@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Data Engineer jobs | LinkedIn</title></head><body>
+<ul><li><a id="job-111" href="#">Job 111</a></li><li><a id="job-222" href="#">Job 222</a></li></ul>
+<div class="jobs-search__job-details">
+  <div class="job-details-jobs-unified-top-card__job-title"><h1 id="t">Data Engineer</h1></div>
+  <div class="job-details-jobs-unified-top-card__company-name"><a id="c">Acme One</a></div>
+  <div class="jobs-description__content"><div class="jobs-box__html-content" id="d"><p>MARKER-li-111 We build data platforms for European merchants. You will design and run Python services, model data in PostgreSQL and deploy on Kubernetes. Requirements: 5+ years of backend Python, strong SQL, Kafka or other event streaming, Terraform is a plus. Fluent English required. You will own services end to end, from design reviews to on-call, and work closely with product and data science. We value clear writing, small pull requests and pragmatic testing. The team is hybrid, based in Paris, with two office days a week.</p></div></div>
+</div>
+<script>
+document.getElementById('job-222').addEventListener('click', (e) => {
+  e.preventDefault();
+  history.pushState(null, '', '/jobs/search/?keywords=data&currentJobId=222');
+  setTimeout(() => {
+    document.getElementById('t').textContent = 'Platform Engineer';
+    document.getElementById('c').textContent = 'Acme Two';
+    document.getElementById('d').innerHTML = '<p>MARKER-li-222 ' + 'We build data platforms for European merchants. You will design and run Python services, model data in PostgreSQL and deploy on Kubernetes. Requirements: 5+ years of backend Python, strong SQL, Kafka or other event streaming, Terraform is a plus. Fluent English required. You will own services end to end, from design reviews to on-call, and work closely with product and data science. We value clear writing, small pull requests and pragmatic testing. The team is hybrid, based in Paris, with two office days a week.' + '</p>';
+  }, 1800);
+});
+</script></body></html>
