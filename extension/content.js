@@ -20,7 +20,8 @@
   // ── Badge (shadow DOM keeps page CSS out) ──────────────────────────────────
   const host = document.createElement('div');
   host.id = 'fit-check-badge-host';
-  host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 16px; bottom: 16px;';
+  // right edge: the pill stays at mid-height, the panel opens above it
+  host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 16px; bottom: calc(50% - 25px);';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
@@ -28,21 +29,21 @@
       * { box-sizing: border-box; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
       .wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
       .pill { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px; border-radius: 999px;
-              background: #111827; color: #f9fafb; font-size: 13px; cursor: pointer; border: 0;
+              background: #7c3aed; color: #fff; font-size: 13px; cursor: pointer; border: 0;
               box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: 320px; }
-      .pill:hover { background: #1f2937; }
+      .pill:hover { background: #6d28d9; }
       .score { min-width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
                justify-content: center; font-weight: 700; font-size: 13px; color: #fff; background: #6b7280; }
       .Strong { background: #059669; } .Good { background: #2563eb; }
       .Moderate { background: #d97706; } .Weak { background: #dc2626; }
       .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .x { margin-left: 4px; color: #9ca3af; font-size: 15px; line-height: 1; padding: 0 2px; }
+      .x { margin-left: 4px; color: #ddd6fe; font-size: 15px; line-height: 1; padding: 0 2px; }
       .x:hover { color: #fff; }
-      .spin { width: 18px; height: 18px; margin: 8px; border: 2px solid #4b5563; border-top-color: #f9fafb;
+      .spin { width: 18px; height: 18px; margin: 8px; border: 2px solid #a78bfa; border-top-color: #fff;
               border-radius: 50%; animation: s 0.8s linear infinite; }
       @keyframes s { to { transform: rotate(360deg); } }
       .warn { background: #92400e; } .warn:hover { background: #78350f; }
-      .panel { width: 360px; max-height: 70vh; overflow: auto; background: #fff; color: #111827;
+      .panel { width: 360px; max-height: calc(50vh - 40px); overflow: auto; background: #fff; color: #111827;
                border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.25); padding: 14px 16px; font-size: 13px;
                line-height: 1.45; border: 1px solid #e5e7eb; }
       .panel h3 { margin: 0 0 2px; font-size: 15px; }
@@ -57,8 +58,8 @@
       button.btn { border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 5px 10px;
                    font-size: 12px; cursor: pointer; color: #111827; }
       button.btn:hover { background: #f3f4f6; }
-      button.primary { background: #111827; color: #fff; border-color: #111827; }
-      button.primary:hover { background: #374151; }
+      button.primary { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+      button.primary:hover { background: #6d28d9; border-color: #6d28d9; }
       .err { color: #92400e; }
     </style>
     <div class="wrap"><div class="panel" hidden></div><div class="pill" role="button" tabindex="0"></div></div>`;

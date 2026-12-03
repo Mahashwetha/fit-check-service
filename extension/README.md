@@ -16,7 +16,7 @@ After you change any file here, click the reload icon on the Fit-Check card in `
 
 ## Use
 
-- **Automatic**: open a job posting on a supported site. A badge appears at the bottom right: "Checking fit...", then the score and verdict. Click it for matched, partial and missing skills, the company and role blurbs, and a Re-check button. The x hides it for that job.
+- **Automatic**: open a job posting on a supported site. A purple badge appears at the middle of the right edge: "Checking fit...", then the score and verdict. Click it for matched, partial and missing skills, the company and role blurbs, and a Re-check button. The x hides it for that job.
 - **Any other page**: click the toolbar button, then **Check fit on this page**. It uses the page's JobPosting data (ld+json) when present, otherwise the main page text.
 - **Popup**: shows the result for the current tab, or the last job you checked.
 

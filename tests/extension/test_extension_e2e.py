@@ -4,6 +4,7 @@ See conftest.py for the setup. Each site test opens a fixture page under the rea
 job-site URL and checks what the extension sent and what the badge shows.
 """
 
+import os
 import time
 
 import pytest
@@ -72,8 +73,14 @@ def test_auto_check_on_job_site(ext, site, url, marker, title, company, noise):
     if site == 'workable':
         assert 'REQ-workable' in prompt
 
+    shots = os.environ.get('FITCHECK_SCREENSHOTS')  # folder: save the badge for a visual check
+    if shots and site == 'greenhouse':
+        page.screenshot(path=os.path.join(shots, 'badge_collapsed.png'))
+
     # expanded panel: breakdown and blurbs
     page.locator(PILL).click()
+    if shots and site == 'greenhouse':
+        page.screenshot(path=os.path.join(shots, 'badge_expanded.png'))
     panel = page.locator(PANEL).inner_text()
     for part in ('Matched', 'Python', 'Partial', 'Terraform', 'Missing', 'Kafka',
                  'Builds data platforms.', 'Runs Python services.', 'free checks left today'):
