@@ -17,6 +17,18 @@ function names(items) {
   return (items || []).map((i) => esc(i.skill)).join(', ');
 }
 
+function langLine(r) {
+  const langs = r.languages || [];
+  if (!langs.length) return r.language ? `<div class="note" style="margin-top:6px">Language: ${esc(r.language)}</div>` : '';
+  const parts = langs.map((l) => {
+    const cls = l.met ? 'm' : l.level === 'mandatory' ? 'n' : l.level === 'inferred' ? 'p' : '';
+    const why = l.level === 'inferred' ? 'posting language' : l.level;
+    return `<span class="${cls}">${esc(l.language)} (${esc(why)}${l.met ? ', on resume' : ', not on resume'})</span>`;
+  });
+  const cap = r.language_capped ? ' Score capped at Moderate.' : '';
+  return `<div class="chips"><b>Languages</b> ${parts.join(', ')}<span class="note">${cap}</span></div>`;
+}
+
 function show(status, label) {
   const out = $('out');
   $('label').textContent = label || '';
@@ -46,7 +58,7 @@ function show(status, label) {
     ${r.matched && r.matched.length ? `<div class="chips"><b class="m">Matched</b> ${names(r.matched)}</div>` : ''}
     ${r.partial && r.partial.length ? `<div class="chips"><b class="p">Partial</b> ${names(r.partial)}</div>` : ''}
     ${r.missing && r.missing.length ? `<div class="chips"><b class="n">Missing</b> ${names(r.missing)}</div>` : ''}
-    ${r.language ? `<div class="note" style="margin-top:6px">Language: ${esc(r.language)}</div>` : ''}
+    ${langLine(r)}
     <div class="note" style="margin-top:6px">${status.cached ? 'Cached. ' : ''}${esc(when)}${
       typeof r.free_remaining === 'number' ? ` · ${r.free_remaining} free checks left today` : ''}</div>`;
   $('recheck').hidden = false;

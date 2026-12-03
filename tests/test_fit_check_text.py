@@ -142,3 +142,90 @@ def test_cors_rejects_other_origins(client):
         'Access-Control-Request-Method': 'POST',
     })
     assert 'access-control-allow-origin' not in r.headers
+
+
+# ── Spoken-language check ─────────────────────────────────────────────────────
+
+FR_JD = ("Nous recherchons un développeur backend pour rejoindre notre équipe à Paris. Vous serez en charge "
+         "de la conception et du développement des services en Python, avec les équipes produit et data. "
+         "Vous avez au moins cinq ans d'expérience, vous aimez le travail en équipe et vous êtes à l'aise "
+         "avec PostgreSQL et Kubernetes. Le poste est en CDI, avec deux jours de télétravail par semaine.")
+EN_RESUME = ("Alex Sample, backend engineer. Six years of Python and PostgreSQL in the payments team. "
+             "Built the services and the data pipelines that are used by the product, with a focus on "
+             "testing and on the reliability of the platform for our customers in the region.")
+
+
+def _result(**kw):
+    r = {'score': 78, 'verdict': 'Good', 'matched': [], 'missing': [], 'partial': []}
+    r.update(kw)
+    return r
+
+
+def test_detect_text_language():
+    assert scorer.detect_text_language(FR_JD) == 'French'
+    assert scorer.detect_text_language(EN_RESUME) == 'English'
+    assert scorer.detect_text_language('too short') == ''
+
+
+def test_normalize_language():
+    assert scorer.normalize_language('Français (courant)') == 'French'
+    assert scorer.normalize_language('anglais') == 'English'
+    assert scorer.normalize_language('Swahili') == 'Swahili'
+
+
+def test_missing_mandatory_language_caps_score_and_is_listed_missing():
+    r = _result(matched=[{'skill': 'French', 'evidence': 'wrongly matched'}],
+                languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME)
+    assert r['language_status'] == 'not_met'
+    assert r['score'] == scorer.LANGUAGE_CAP_SCORE and r['verdict'] == 'Moderate'
+    assert r['language_capped'] is True
+    assert {'skill': 'French', 'required': 'mandatory language, not on resume'} in r['missing']
+    assert r['matched'] == []
+
+
+def test_low_score_is_not_raised_by_the_cap():
+    r = _result(score=35, verdict='Weak', languages_required=[{'language': 'German', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME)
+    assert r['score'] == 35 and r['verdict'] == 'Weak' and r['language_capped'] is False
+
+
+def test_language_on_resume_is_met():
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME + ' Languages: English (native), Français (courant).')
+    assert r['language_status'] == 'met'
+    assert r['score'] == 78 and r['language_capped'] is False
+
+
+def test_nice_to_have_language_does_not_cap():
+    r = _result(languages_required=[{'language': 'French', 'level': 'nice-to-have'}])
+    scorer.apply_language_check(r, '', EN_RESUME)
+    assert r['language_status'] == 'met'  # only mandatory or inferred languages count against the fit
+    assert r['score'] == 78
+    assert r['languages'] == [{'language': 'French', 'level': 'nice-to-have', 'met': False}]
+
+
+def test_jd_written_in_french_is_flagged_without_cap():
+    r = _result()
+    scorer.apply_language_check(r, FR_JD, EN_RESUME)
+    assert r['language_status'] == 'likely_not_met'
+    assert r['languages'] == [{'language': 'French', 'level': 'inferred', 'met': False}]
+    assert r['score'] == 78
+
+
+def test_resume_language_counts_as_spoken():
+    r = _result(languages_required=[{'language': 'English', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME)  # resume never says "English", but is written in it
+    assert r['language_status'] == 'met'
+
+
+def test_endpoint_returns_language_fields(client, monkeypatch):
+    reply = dict(GEMINI_REPLY, languages_required=[{'language': 'French', 'level': 'mandatory'}],
+                 languages_resume=['English'])
+    monkeypatch.setattr(scorer, '_call_gemini', lambda *a, **k: json.dumps(reply))
+    r = _post(client, {'jd_text': JD + ' Fluent French is mandatory.'})
+    body = r.json()
+    assert r.status_code == 200
+    assert body['language_status'] == 'not_met'
+    assert body['score'] == scorer.LANGUAGE_CAP_SCORE and body['verdict'] == 'Moderate'
+    assert any(m['skill'] == 'French' for m in body['missing'])

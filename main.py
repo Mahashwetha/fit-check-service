@@ -23,7 +23,7 @@ from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls
 
-app = FastAPI(title='Fit-Check Service', version='1.4')
+app = FastAPI(title='Fit-Check Service', version='1.5')
 
 # The browser extension calls the API from a chrome-extension:// origin (Chrome, Comet,
 # Edge, Brave). The web UI is same-origin and does not need CORS.

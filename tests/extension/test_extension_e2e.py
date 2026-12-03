@@ -94,6 +94,23 @@ def test_short_description_is_not_swamped_by_page_text(ext):
     assert 'NOISE-short' not in GEMINI.prompts[0]
 
 
+def test_missing_mandatory_language_tag_and_cap(ext):
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/777')
+    wait_pill(page, r'60\s+Moderate')  # 78 Good from the model, capped by the service
+    assert 'Needs French' in pill_text(page)
+    page.locator(PILL).click()
+    if os.environ.get('FITCHECK_SCREENSHOTS'):
+        page.screenshot(path=os.path.join(os.environ['FITCHECK_SCREENSHOTS'], 'badge_language.png'))
+    panel = page.locator(PANEL).inner_text()
+    assert 'not on your resume' in panel and 'Score capped at Moderate' in panel
+
+
+def test_posting_written_in_french_is_flagged(ext):
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/888')
+    wait_pill(page, r'71\s+Good')  # flagged, not capped
+    assert 'French?' in pill_text(page)
+
+
 def test_linkedin_side_panel_follows_job_switch(ext):
     page = ext.page('https://www.linkedin.com/jobs/search/?keywords=data&currentJobId=111')
     wait_pill(page, r'71\s+Good')

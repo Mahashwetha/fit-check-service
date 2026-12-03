@@ -61,6 +61,9 @@
       button.primary { background: #7c3aed; color: #fff; border-color: #7c3aed; }
       button.primary:hover { background: #6d28d9; border-color: #6d28d9; }
       .err { color: #92400e; }
+      .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+      .tag.no { background: #fee2e2; color: #b91c1c; } .tag.maybe { background: #fef3c7; color: #92400e; }
+      .lang li.no { color: #b91c1c; } .lang li.maybe { color: #92400e; } .lang li.ok { color: #047857; }
     </style>
     <div class="wrap"><div class="panel" hidden></div><div class="pill" role="button" tabindex="0"></div></div>`;
   const pill = root.querySelector('.pill');
@@ -113,7 +116,8 @@
     const r = state.result || {};
     const verdict = ['Strong', 'Good', 'Moderate', 'Weak'].includes(r.verdict) ? r.verdict : '';
     pill.innerHTML = `<div class="score ${verdict}">${esc(r.score)}</div>` +
-      `<span class="label">${esc(verdict || 'Fit')}${r.description_used === false ? ' (no JD)' : ''}</span>${close}`;
+      `<span class="label">${esc(verdict || 'Fit')}${r.description_used === false ? ' (no JD)' : ''}</span>` +
+      langTag(r) + close;
     panel.hidden = !expanded;
     if (!expanded) return;
     const title = r.title || state.title;
@@ -125,7 +129,7 @@
       <h3>${esc(title || 'This job')}</h3>
       <div class="sub">${esc(company)}${company ? ' · ' : ''}Score ${esc(r.score)} · ${esc(verdict)}</div>
       ${r.recommendation ? `<div class="rec">${esc(r.recommendation)}</div>` : ''}
-      ${r.language ? `<div class="note">Language: ${esc(r.language)}</div>` : ''}
+      ${langSection(r)}
       ${listHtml('m', 'Matched', r.matched, (i) => `${esc(i.skill)} <span class="note">${esc(i.evidence)}</span>`)}
       ${listHtml('p', 'Partial', r.partial, (i) => `${esc(i.skill)} <span class="note">${esc(i.note)}</span>`)}
       ${listHtml('n', 'Missing', r.missing, (i) => `${esc(i.skill)} <span class="note">${esc(i.required)}</span>`)}
@@ -134,6 +138,29 @@
       ${r.role_blurb ? `<div class="sec"><b>Role</b>${esc(r.role_blurb)}</div>` : ''}
       <div class="row"><button class="btn" data-act="recheck">Re-check</button>
         <span class="note">${esc(notes.join(' '))}</span></div>`;
+  }
+
+  // Spoken-language check from the service (languages / language_status)
+  function langTag(r) {
+    const langs = r.languages || [];
+    const no = langs.filter((l) => l.level === 'mandatory' && !l.met).map((l) => l.language);
+    if (no.length) return `<span class="tag no" title="Mandatory language not on your resume">Needs ${esc(no.join(', '))}</span>`;
+    const maybe = langs.filter((l) => l.level === 'inferred' && !l.met).map((l) => l.language);
+    if (maybe.length) return `<span class="tag maybe" title="The posting is written in this language">${esc(maybe.join(', '))}?</span>`;
+    return '';
+  }
+
+  function langSection(r) {
+    const langs = r.languages || [];
+    if (!langs.length) return r.language ? `<div class="note">Language: ${esc(r.language)}</div>` : '';
+    const items = langs.map((l) => {
+      const cls = l.met ? 'ok' : l.level === 'nice-to-have' ? '' : l.level === 'inferred' ? 'maybe' : 'no';
+      const what = l.level === 'inferred' ? 'posting is written in it' : l.level;
+      const state = l.met ? 'on your resume' : 'not on your resume';
+      return `<li class="${cls}">${esc(l.language)} <span class="note">${esc(what)}, ${state}</span></li>`;
+    }).join('');
+    const cap = r.language_capped ? '<div class="note">Score capped at Moderate: a mandatory language is missing.</div>' : '';
+    return `<div class="sec lang"><b>Languages</b><ul>${items}</ul>${cap}</div>`;
   }
 
   function shortError() {

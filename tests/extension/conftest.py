@@ -51,7 +51,8 @@ class GeminiLog:
 
 
 GEMINI = GeminiLog()
-SCORES = {'MARKER-li-222': (84, 'Strong')}
+SCORES = {'MARKER-li-222': (84, 'Strong'), 'MARKER-fr-required': (78, 'Good')}
+LANGS = {'MARKER-fr-required': [{'language': 'French', 'level': 'mandatory'}]}
 
 
 def fake_gemini(prompt, api_key='', temperature=0.2):
@@ -67,6 +68,8 @@ def fake_gemini(prompt, api_key='', temperature=0.2):
         'recommendation': 'Apply with a cover note.',
         'company_blurb': 'Builds data platforms.', 'role_blurb': 'Runs Python services.',
         'language': 'English required',
+        'languages_required': LANGS.get(marker, []),
+        'languages_resume': ['English'],
     })
 
 
@@ -128,6 +131,8 @@ def resume_file(tmp_path_factory):
 # URL pattern -> fixture file. Order matters: first match wins.
 ROUTES = [
     (r'^https://job-boards\.greenhouse\.io/acme/jobs/999$', 'greenhouse_short.html'),
+    (r'^https://job-boards\.greenhouse\.io/acme/jobs/777$', 'greenhouse_fr_required.html'),
+    (r'^https://job-boards\.greenhouse\.io/acme/jobs/888$', 'greenhouse_fr_written.html'),
     (r'^https://job-boards\.greenhouse\.io/acme/jobs/\d+', 'greenhouse.html'),
     (r'^https://jobs\.lever\.co/acme/[0-9a-f-]{36}', 'lever.html'),
     (r'^https://jobs\.ashbyhq\.com/acme/[0-9a-f-]{36}', 'ashby.html'),
