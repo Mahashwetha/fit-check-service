@@ -25,11 +25,12 @@ function toBase64(buf) {
 }
 
 async function load() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta', 'myLanguages']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta', 'myLanguages', 'maxApplicants']);
   $('serviceUrl').value = s.serviceUrl || DEFAULT_SERVICE;
   $('apiKey').value = s.apiKey || '';
   $('myLanguages').value = s.myLanguages || '';
   $('autoCheck').checked = s.autoCheck !== false;
+  $('maxApplicants').value = Number.isInteger(s.maxApplicants) ? s.maxApplicants : 25;
   showResume(s.resumeMeta);
 }
 
@@ -48,13 +49,18 @@ $('resumeFile').addEventListener('change', async () => {
 
 $('save').addEventListener('click', async () => {
   let url = $('serviceUrl').value.trim().replace(/\/+$/, '') || DEFAULT_SERVICE;
+  const maxRaw = $('maxApplicants').value.trim();
+  const maxApplicants = maxRaw === '' ? 0 : parseInt(maxRaw, 10);
+  if (!Number.isInteger(maxApplicants) || maxApplicants < 0) { status('Applicant limit must be a whole number (0 for no limit).', false); return; }
   if (!/^https?:\/\//i.test(url)) { status('Service URL must start with http:// or https://', false); return; }
   await chrome.storage.local.set({
     serviceUrl: url,
     apiKey: $('apiKey').value.trim(),
     myLanguages: $('myLanguages').value.trim().slice(0, 300),
     autoCheck: $('autoCheck').checked,
+    maxApplicants,
   });
+  $('maxApplicants').value = maxApplicants;
   $('serviceUrl').value = url;
   status('Saved.');
 });

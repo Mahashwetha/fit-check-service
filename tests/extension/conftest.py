@@ -140,6 +140,9 @@ ROUTES = [
     (r'^https://jobs\.smartrecruiters\.com/Acme/\d+', 'smartrecruiters.html'),
     (r'^https://www\.welcometothejungle\.com/fr/companies/acme/jobs/', 'wttj.html'),
     (r'^https://fr\.indeed\.com/jobs', 'indeed.html'),
+    (r'^https://www\.linkedin\.com/jobs/view/5550000001', 'linkedin_crowded.html'),
+    (r'^https://www\.linkedin\.com/jobs/view/5550000002', 'linkedin_crowded_fr.html'),
+    (r'^https://www\.linkedin\.com/jobs/view/5550000003', 'linkedin_few.html'),
     (r'^https://www\.linkedin\.com/jobs/view/', 'linkedin_view.html'),
     (r'^https://www\.linkedin\.com/jobs/search/', 'linkedin_search.html'),
     # pages on a supported host that are not job postings: no auto-check, manual only

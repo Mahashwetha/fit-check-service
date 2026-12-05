@@ -24,7 +24,7 @@ function keepAlive(on) {
 }
 
 async function settings() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants']);
   return {
     serviceUrl: (s.serviceUrl || DEFAULT_SERVICE).replace(/\/+$/, ''),
     apiKey: s.apiKey || '',
@@ -32,6 +32,8 @@ async function settings() {
     resume: s.resume || null,
     resumeMeta: s.resumeMeta || null,
     autoCheck: s.autoCheck !== false,
+    // auto-check only jobs with at most this many applicants (LinkedIn); 0 = no limit
+    maxApplicants: Number.isInteger(s.maxApplicants) && s.maxApplicants >= 0 ? s.maxApplicants : 25,
   };
 }
 
@@ -206,6 +208,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'getSettings') {
     settings().then((s) => sendResponse({
       autoCheck: s.autoCheck,
+      maxApplicants: s.maxApplicants,
       hasResume: !!(s.resume && s.resume.data),
       hasKey: !!s.apiKey,
     }));

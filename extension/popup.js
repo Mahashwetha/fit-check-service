@@ -46,6 +46,11 @@ function show(status, label) {
     out.innerHTML = `<div class="t">${title}</div><div class="note">Server warming up (about 40s on the free tier)...</div>`;
     return;
   }
+  if (status.state === 'skipped' || status.phase === 'skipped') {
+    const a = status.applicants || {};
+    out.innerHTML = `<div class="t">${title}</div><div class="sub">${company}</div><div class="note">${esc(a.text || 'Many applicants')}. Not checked automatically (limit ${esc(status.maxApplicants)} in options). Click Check fit to check it anyway.</div>`;
+    return;
+  }
   if (status.state === 'error' || status.phase === 'error') {
     out.innerHTML = `<div class="t">${title}</div><div class="err">${esc(status.message || status.error)}</div>`;
     return;

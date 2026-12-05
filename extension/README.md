@@ -17,6 +17,7 @@ After you change any file here, click the reload icon on the Fit-Check card in `
 ## Use
 
 - **Automatic**: open a job posting on a supported site. A purple badge appears at the middle of the right edge: "Checking fit...", then the score and verdict. Click it for matched, partial and missing skills, the company and role blurbs, and a Re-check button. The x hides it for that job.
+- **Crowded LinkedIn jobs**: when a LinkedIn posting shows more than 25 applicants (e.g. "Over 100 applicants" or "Plus de 100 candidats"), the badge shows that count instead of checking, so no free check is used. Click the badge, then **Check anyway** to check it. "Be among the first 25 applicants" and postings with no count are checked as usual. Change the limit in options (0 = no limit).
 - **Any other page**: click the toolbar button, then **Check fit on this page**. It uses the page's JobPosting data (ld+json) when present, otherwise the main page text.
 - **Popup**: shows the result for the current tab, or the last job you checked.
 
@@ -72,8 +73,9 @@ Install once: `pip install -r requirements-dev.txt` then `python -m playwright i
 - LinkedIn side panel switching jobs without a reload (the old job's text stays visible for a moment and must not be scored)
 - short descriptions, per-job cache, new resume clears the cache, auto-check off, dismiss
 - no resume, free limit reached, own key bypassing the limit, cold start ("warming up"), service unreachable
+- LinkedIn applicant limit: crowded jobs (English and French UI) show the count and use no check, Check anyway, few applicants still checked, the limit setting
 - manual check on a non-job page (ld+json) and on a page with no description
-- popup showing the last result, options page saving resume, key, URL and auto-check
+- popup showing the last result, options page saving resume, key, URL, auto-check and the applicant limit
 
 Set `FITCHECK_HEADED=1` to watch the browser.
 

@@ -277,6 +277,8 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     opts.fill('#myLanguages', 'English: native, French: B1')
     opts.fill('#serviceUrl', ext.service.base + '/')
     opts.uncheck('#autoCheck')
+    assert opts.input_value('#maxApplicants') == '25'
+    opts.fill('#maxApplicants', '50')
     opts.click('#save')
     wait_for(lambda: opts.locator('#status').inner_text() == 'Saved.', msg='saved')
     st = ext.storage()
@@ -285,6 +287,7 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     assert st['myLanguages'] == 'English: native, French: B1'
     assert st['serviceUrl'] == ext.service.base  # trailing slash trimmed
     assert st['autoCheck'] is False
+    assert st['maxApplicants'] == 50
 
     opts.click('#test')
     wait_for(lambda: 'Connected' in opts.locator('#status').inner_text(), msg='test connection')
@@ -292,3 +295,55 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     opts.fill('#serviceUrl', 'ftp://nope')
     opts.click('#save')
     assert 'must start with http' in opts.locator('#status').inner_text()
+
+
+# ── LinkedIn applicant limit ──────────────────────────────────────────────────
+
+def test_crowded_linkedin_job_shows_count_instead_of_checking(ext):
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000001/')
+    wait_pill(page, 'Over 100 applicants')
+    time.sleep(1.5)
+    assert GEMINI.prompts == [], 'a crowded job must not use a check'
+    page.locator(PILL).click()
+    panel = page.locator(PANEL).inner_text()
+    assert 'Fit check skipped' in panel and '25 applicants or fewer' in panel
+    page.locator('#fit-check-badge-host [data-act="checkanyway"]').click()
+    wait_pill(page, r'71\s+Good')
+    assert GEMINI.markers() == ['MARKER-li-crowded']
+
+
+def test_crowded_linkedin_job_in_french_ui(ext):
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000002/')
+    wait_pill(page, 'Plus de 100 candidats')
+    time.sleep(1.5)
+    assert GEMINI.prompts == []
+
+
+def test_linkedin_job_with_few_applicants_is_checked(ext):
+    # "Be among the first 25 applicants" is under the limit; the job list's counts are ignored
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000003/')
+    wait_pill(page, r'71\s+Good')
+    assert GEMINI.markers() == ['MARKER-li-few']
+
+
+def test_applicant_limit_setting(ext):
+    ext.set_storage({'maxApplicants': 0})  # 0 = no limit
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000001/')
+    wait_pill(page, r'71\s+Good')
+    ext.set_storage({'maxApplicants': 200})
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000002/')
+    wait_pill(page, r'71\s+Good')
+    assert GEMINI.markers() == ['MARKER-li-crowded', 'MARKER-li-crowded-fr']
+
+
+def test_skipped_state_reaches_the_popup(ext):
+    page = ext.page('https://www.linkedin.com/jobs/view/5550000001/')
+    wait_pill(page, 'Over 100 applicants')
+    state = ext.sw.evaluate("""async () => {
+        for (const tab of await chrome.tabs.query({})) {
+            try { const st = await chrome.tabs.sendMessage(tab.id, { type: 'getState' });
+                  if (st && st.phase === 'skipped') return st; } catch (e) {}
+        }
+        return null;
+    }""")
+    assert state and state['applicants']['count'] == 101 and state['maxApplicants'] == 25

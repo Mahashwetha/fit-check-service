@@ -125,6 +125,14 @@
         '.topcard__org-name-link',
       ],
       noLd: true, // LinkedIn pages carry no reliable JobPosting ld+json for the open panel
+      // the top card of the open job ("Paris · 2 days ago · Over 100 applicants")
+      topCard: [
+        '.job-details-jobs-unified-top-card__tertiary-description-container',
+        '.job-details-jobs-unified-top-card__primary-description-container',
+        '.job-details-jobs-unified-top-card__container--two-pane',
+        '.jobs-unified-top-card',
+        '.top-card-layout',
+      ],
     },
     {
       id: 'wttj',
@@ -274,6 +282,39 @@
     return m ? { title: m[1].trim(), company: m[2].trim() } : { title: '', company: '' };
   }
 
+  // "Over 100 applicants" -> {count: 101, text}; "Be among the first 25 applicants" -> {count: 24, text}.
+  // English and French LinkedIn wording. Returns null when the page shows no count.
+  function parseApplicants(text) {
+    const t = (text || '').replace(/\s+/g, ' ');
+    const num = (x) => parseInt(String(x).replace(/[^\d]/g, ''), 10);
+    let m = t.match(/\b(?:over|more than|plus de)\s+(\d[\d,. \u202f]*)\s+(?:applicants|candidats|people clicked apply|personnes ont cliqu)/i);
+    if (m) return { count: num(m[1]) + 1, text: m[0].replace(/\s+$/, '') };
+    m = t.match(/\b(?:be among the first|soyez parmi les)\s+(\d+)\s+(?:applicants|premiers candidats|candidats)/i);
+    if (m) return { count: num(m[1]) - 1, text: m[0] };
+    m = t.match(/\b(\d[\d,. \u202f]*)\s+(?:applicants|candidats|people clicked apply|personnes ont cliqu\w*)/i);
+    if (m && num(m[1]) >= 0) return { count: num(m[1]), text: m[0] };
+    return null;
+  }
+
+  // The open job's top card: known classes, else the few parents of the title (not the job list).
+  function applicantsFor(s) {
+    if (!s || !s.topCard) return null;
+    for (const sel of s.topCard) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch (e) { /* bad selector */ }
+      const a = el && parseApplicants(textOf(el));
+      if (a) return a;
+    }
+    let el = first(s.title || []);
+    for (let i = 0; el && i < 5; i++, el = el.parentElement) {
+      const txt = textOf(el);
+      if (txt.length > 4000) break;
+      const a = parseApplicants(txt);
+      if (a) return a;
+    }
+    return null;
+  }
+
   function extract() {
     const info = pageInfo();
     const s = site();
@@ -320,8 +361,9 @@
       company: clean(company).slice(0, 120),
       text: text.slice(0, MAX_CHARS),
       source,
+      applicants: s && info.isJobPage ? applicantsFor(s) : null,
     };
   }
 
-  globalThis.FitCheckExtract = { pageInfo, extract };
+  globalThis.FitCheckExtract = { pageInfo, extract, parseApplicants };
 })();

@@ -8,7 +8,9 @@
   const DEBOUNCE_MS = 1500;   // wait for the new job panel to render
   const RETRY_MS = 700;
   const RETRIES = 8;
-  const MIN_JD_CHARS = 120;  // short but real postings exist; the server needs > 100
+  const MIN_JD_CHARS = 120;
+  const DEFAULT_MAX_APPLICANTS = 25;  // auto-check only jobs with this many applicants or fewer (0 = no limit)
+  let maxApplicants = DEFAULT_MAX_APPLICANTS;  // short but real postings exist; the server needs > 100
 
   let currentKey = null;
   let debounceTimer = null;
@@ -98,6 +100,19 @@
         : 'Checking fit...';
       pill.innerHTML = `<div class="spin"></div><span class="label">${label}</span>${close}`;
       panel.hidden = true;
+      return;
+    }
+    if (state.phase === 'skipped') {
+      const a = state.applicants || {};
+      pill.innerHTML = `<div class="score">${esc(a.count > 999 ? '1k+' : a.count)}</div><span class="label">${esc(a.text || 'Many applicants')}</span>${close}`;
+      panel.hidden = !expanded;
+      if (expanded) {
+        panel.innerHTML = `<h3>${esc(state.title || 'This job')}</h3>
+          <div class="sub">${esc(state.company)}</div>
+          <div class="rec">${esc(a.text)}. Fit check skipped: it runs automatically only on jobs with ${esc(state.maxApplicants)} applicants or fewer (change this in options).</div>
+          <div class="row"><button class="btn primary" data-act="checkanyway">Check anyway</button>
+            <button class="btn" data-act="options">Options</button></div>`;
+      }
       return;
     }
     if (state.phase === 'error') {
@@ -193,8 +208,9 @@
     if (a === 'close') { ev.stopPropagation(); dismissedKey = state.key; hide(); return; }
     if (a === 'options') { chrome.runtime.sendMessage({ type: 'openOptions' }); return; }
     if (a === 'recheck') { runCheck({ force: true, manual: true }); return; }
+    if (a === 'checkanyway') { runCheck({ manual: true }); return; }
     if (ev.target.closest('.pill')) {
-      if (state.phase === 'done' || state.phase === 'error') { expanded = !expanded; render(); }
+      if (state.phase === 'done' || state.phase === 'error' || state.phase === 'skipped') { expanded = !expanded; render(); }
     }
   });
 
@@ -237,7 +253,12 @@
       return;
     }
     lastText = { key: job.key, text: job.text };
-    setState({ key: job.key, title: job.title, company: job.company });
+    setState({ key: job.key, title: job.title, company: job.company, applicants: job.applicants || null });
+    // crowded LinkedIn postings: show the applicant count instead of spending a check
+    if (!manual && maxApplicants > 0 && job.applicants && job.applicants.count > maxApplicants) {
+      setState({ phase: 'skipped', maxApplicants });
+      return;
+    }
     try {
       await chrome.runtime.sendMessage({ type: 'check', job, force });
     } catch (e) {
@@ -279,6 +300,7 @@
     } catch (e) {
       return; // extension reloaded, this script is orphaned
     }
+    maxApplicants = s && typeof s.maxApplicants === 'number' ? s.maxApplicants : DEFAULT_MAX_APPLICANTS;
     if (!s || !s.autoCheck) { setState({ key: info.key, phase: 'idle' }); return; }
     if (!s.hasResume) {
       setState({ key: info.key, phase: 'error', code: 'no_resume',

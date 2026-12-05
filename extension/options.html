@@ -11,7 +11,7 @@
     fieldset { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
     legend { font-weight: 600; padding: 0 6px; }
     label { display: block; margin: 8px 0 4px; font-weight: 500; }
-    input[type=text], input[type=password], input[type=url] { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    input[type=text], input[type=password], input[type=url], input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
     .hint { color: #6b7280; font-size: 12px; margin: 4px 0 0; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     button { border: 1px solid #7c3aed; background: #7c3aed; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
@@ -36,6 +36,10 @@
     <legend>Checking</legend>
     <label><input type="checkbox" id="autoCheck"> Check automatically when I open a job posting</label>
     <p class="hint">Works on LinkedIn Jobs, Welcome to the Jungle, Indeed, Greenhouse, Lever, Ashby, Workable and SmartRecruiters. On any other page use the toolbar button and click "Check fit". Results are cached per job, so revisiting a job uses no quota.</p>
+
+    <label for="maxApplicants">Skip LinkedIn jobs with more than this many applicants</label>
+    <input type="number" id="maxApplicants" min="0" step="1" placeholder="25" style="width:120px">
+    <p class="hint">When a LinkedIn posting shows more applicants (for example "Over 100 applicants"), the badge shows that count instead of checking, which saves your free checks. Click "Check anyway" on the badge to check it. 0 or empty means no limit.</p>
 
     <label for="myLanguages">Your languages (optional)</label>
     <input type="text" id="myLanguages" placeholder="e.g. English: native, French: B1" autocomplete="off">
