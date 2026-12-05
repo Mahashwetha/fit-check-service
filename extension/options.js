@@ -25,9 +25,10 @@ function toBase64(buf) {
 }
 
 async function load() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta', 'myLanguages']);
   $('serviceUrl').value = s.serviceUrl || DEFAULT_SERVICE;
   $('apiKey').value = s.apiKey || '';
+  $('myLanguages').value = s.myLanguages || '';
   $('autoCheck').checked = s.autoCheck !== false;
   showResume(s.resumeMeta);
 }
@@ -51,6 +52,7 @@ $('save').addEventListener('click', async () => {
   await chrome.storage.local.set({
     serviceUrl: url,
     apiKey: $('apiKey').value.trim(),
+    myLanguages: $('myLanguages').value.trim().slice(0, 300),
     autoCheck: $('autoCheck').checked,
   });
   $('serviceUrl').value = url;

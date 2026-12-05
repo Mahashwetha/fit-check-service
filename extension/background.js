@@ -24,18 +24,20 @@ function keepAlive(on) {
 }
 
 async function settings() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages']);
   return {
     serviceUrl: (s.serviceUrl || DEFAULT_SERVICE).replace(/\/+$/, ''),
     apiKey: s.apiKey || '',
+    myLanguages: (s.myLanguages || '').trim(),
     resume: s.resume || null,
     resumeMeta: s.resumeMeta || null,
     autoCheck: s.autoCheck !== false,
   };
 }
 
-function cacheKeyFor(job, resumeMeta) {
-  return job.key + '|' + (resumeMeta ? resumeMeta.savedAt : '');
+// a new resume or a change to "Your languages" gives fresh results
+function cacheKeyFor(job, s) {
+  return job.key + '|' + (s.resumeMeta ? s.resumeMeta.savedAt : '') + '|' + (s.myLanguages || '');
 }
 
 async function getCache() {
@@ -118,6 +120,7 @@ async function runCheck(job, s, onWarming) {
   fd.append('title', job.title || '');
   fd.append('company', job.company || '');
   fd.append('api_key', s.apiKey || '');
+  fd.append('my_languages', s.myLanguages || '');
 
   let resp;
   try {
@@ -142,7 +145,7 @@ async function runCheck(job, s, onWarming) {
 
 async function handleCheck(job, force, tabId) {
   const s = await settings();
-  const ckey = cacheKeyFor(job, s.resumeMeta);
+  const ckey = cacheKeyFor(job, s);
   const meta = { key: job.key, url: job.url, title: job.title, company: job.company };
 
   if (!force) {
@@ -210,7 +213,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'getCached') {
     settings().then(async (s) => {
-      const hit = (await getCache())[cacheKeyFor({ key: msg.key }, s.resumeMeta)];
+      const hit = (await getCache())[cacheKeyFor({ key: msg.key }, s)];
       sendResponse(hit || null);
     });
     return true;

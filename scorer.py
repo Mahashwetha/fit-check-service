@@ -300,7 +300,7 @@ def clean_jd_text(text: str) -> str:
 
 
 def score_fit(url: str, resume_text: str, title: str = '', company: str = '', api_key: str = '',
-              jd_text: str = '') -> dict:
+              jd_text: str = '', my_languages: str = '') -> dict:
     """Score fit against resume_text. The job description comes from jd_text when the
     client already has it (browser extension reading the rendered page, which works on
     LinkedIn and other JS pages), otherwise it is fetched from url.
@@ -367,10 +367,10 @@ Reply ONLY in this exact JSON format (no markdown, no extra text):
   "role_blurb": "<1-2 sentences about what this specific role involves, drawn from the JD; empty string if no description>",
   "language": "<specific language requirement from JD e.g. 'French required', 'English required', 'French + English required'; empty string if nothing specific mentioned>",
   "languages_required": [
-    {{"language": "<spoken language name in English, e.g. French>", "level": "<mandatory|nice-to-have>"}},
+    {{"language": "<spoken language name in English, e.g. French>", "level": "<mandatory|nice-to-have>", "min_level": "<basic|intermediate|fluent|native, or empty if not stated>"}},
     ...
   ],
-  "languages_resume": ["<spoken languages the resume shows, names in English>", ...]
+  "languages_resume": [{{"language": "<spoken language the resume shows, name in English>", "level": "<basic|intermediate|fluent|native, or empty if the resume gives none>"}}, ...]
 }}
 
 Rules:
@@ -382,7 +382,7 @@ Rules:
 - company_blurb and role_blurb: factual, from the JD only, max 2 sentences each, empty string if not enough context
 - language: only populate if the JD explicitly states a language requirement; empty string if nothing specific is mentioned
 - languages_required: spoken languages the JD explicitly asks for (never programming languages); "fluent", "required", "must" mean mandatory; "a plus", "nice to have", "appreciated" mean nice-to-have; empty list if none stated
-- languages_resume: spoken languages listed or clearly evidenced on the resume; empty list if none """
+- languages_resume: spoken languages listed or clearly evidenced on the resume, with the level the resume states (A1/A2 = basic, B1 = intermediate, B2/C1 = fluent, C2 = native); empty list if none """
 
     raw = _call_gemini(prompt, api_key=api_key)
     result = json.loads(_extract_json(raw, kind='object'))
@@ -422,7 +422,7 @@ Rules:
         result['matched'] = [m for m in result['matched'] if _in_jd(m)]
         result['partial'] = [m for m in result['partial'] if _in_jd(m)]
         result['missing'] = [m for m in result['missing'] if _in_jd(m)]
-    apply_language_check(result, description if has_desc else '', resume_text)
+    apply_language_check(result, description if has_desc else '', resume_text, my_languages)
     result['url'] = url
     return result
 
@@ -453,7 +453,7 @@ _STOPWORDS = {
                 'in', 'on', 'will', 'be', 'that', 'this', 'as', 'an', 'or'},
 }
 
-LANGUAGE_CAP_SCORE = 60  # a missing mandatory language caps the fit at Moderate
+LANGUAGE_CAP_SCORE = 60  # a missing or too-weak mandatory language caps the fit at Moderate
 
 
 def normalize_language(name: str) -> str:
@@ -479,24 +479,100 @@ def _verdict_for(score: int) -> str:
     return 'Strong' if score >= 80 else 'Good' if score >= 65 else 'Moderate' if score >= 40 else 'Weak'
 
 
-def apply_language_check(result: dict, description: str, resume_text: str) -> None:
-    """Adds languages / language_status / language_capped to result, and for a missing
-    mandatory language lists it under missing and caps the score.
+# Coarse levels: 1 basic (A1-A2), 2 intermediate (B1), 3 fluent (B2-C1), 4 native (C2)
+LEVEL_NAMES = {1: 'basic', 2: 'intermediate', 3: 'fluent', 4: 'native'}
+DEFAULT_REQUIRED_LEVEL = 3  # "French required" without a level usually means working fluency
+_LEVEL_WORDS = [
+    (4, r'native|mother tongue|langue maternelle|bilingual|bilingue|c2'),
+    (3, r'fluent(?:ly)?|fluency|proficient|proficiency|full professional|professional|courant|'
+        r'professionnel(?:le)?|advanced|avanc[ée]|c1|b2'),
+    (2, r'intermediate|interm[ée]diaire|conversational|working knowledge|b1'),
+    (1, r'basic|beginner|elementary|notions?|d[ée]butant|scolaire|limited|a1|a2'),
+]
+_LEVEL_RE = [(lvl, re.compile(rf'\b(?:{pat})\b', re.I)) for lvl, pat in _LEVEL_WORDS]
+_ALIAS_RE = re.compile(r'\b(' + '|'.join(sorted(map(re.escape, _LANG_ALIASES), key=len, reverse=True)) + r')\b', re.I)
 
-    language_status: 'met' | 'not_met' (mandatory language missing) |
-                     'likely_not_met' (JD written in a language the resume does not show) | 'none'
+
+def parse_level(word: str):
+    """'B1' -> 2, 'courant' -> 3, 'fluent' -> 3, unknown -> None."""
+    for lvl, rx in _LEVEL_RE:
+        if rx.search(word or ''):
+            return lvl
+    return None
+
+
+def find_languages(text: str) -> dict:
+    """{language: level or None} for every language named in text, with the level word
+    nearest to it in the same list item ("Fluent English, basic French", "French (B1)")."""
+    found = {}
+    text = text or ''
+    hits = list(_ALIAS_RE.finditer(text))
+    for i, m in enumerate(hits):
+        lang = _LANG_ALIASES[m.group(1).lower()]
+        before = text[max(0, m.start() - 40):m.start()]
+        cut = max(before.rfind(c) for c in ',;\n|•/')
+        if cut >= 0:
+            before = before[cut + 1:]
+        if i > 0 and hits[i - 1].end() > m.start() - 40:  # don't take the previous language's word
+            before = before[-(m.start() - hits[i - 1].end()):] if m.start() > hits[i - 1].end() else ''
+        after_end = hits[i + 1].start() if i + 1 < len(hits) else len(text)
+        after = text[m.end():min(after_end, m.end() + 40)]
+        stops = [after.find(c) for c in ';\n|•' if after.find(c) >= 0]
+        if stops:
+            after = after[:min(stops)]
+        comma = after.find(',')
+        if comma >= 0 and '(' not in after[:comma]:  # "Fluent English, basic French": stop at the comma
+            after = after[:comma]
+        best = None  # (distance, level)
+        for lvl, rx in _LEVEL_RE:
+            for lm in rx.finditer(after):
+                d = lm.start()
+                if best is None or d < best[0]:
+                    best = (d, lvl)
+            for lm in rx.finditer(before):
+                d = len(before) - lm.end() + 2  # slight preference for "French (B1)" over "B1 French"
+                if best is None or d < best[0]:
+                    best = (d, lvl)
+        level = best[1] if best else None
+        if lang not in found or (level or 0) > (found[lang] or 0):
+            found[lang] = level
+    return found
+
+
+def apply_language_check(result: dict, description: str, resume_text: str, my_languages: str = '') -> None:
+    """Compares the spoken languages a job needs with the candidate's, including the level.
+
+    The candidate's languages come from my_languages when given (the user's own statement,
+    e.g. "English: native, French: B1"), otherwise from the resume (Gemini's list, language
+    names and levels in the resume text, and the language the resume is written in).
+
+    Adds result['languages'] = [{language, level: mandatory|nice-to-have|inferred, need, have,
+    met, reason: ''|missing|level}], language_status ('met' | 'not_met' | 'likely_not_met' |
+    'none'), language_source ('settings' | 'resume') and language_capped. A mandatory
+    language that is missing (listed under missing) or below the needed level (listed
+    under partial) caps the score at LANGUAGE_CAP_SCORE.
     """
-    # what the candidate has: Gemini's list, names found in the resume text, the resume's own language
-    have = {normalize_language(l) for l in (result.get('languages_resume') or []) if isinstance(l, str)}
-    resume_lower = (resume_text or '').lower()
-    for alias, lang in _LANG_ALIASES.items():
-        if re.search(rf'\b{re.escape(alias)}\b', resume_lower):
-            have.add(lang)
-    resume_lang = detect_text_language(resume_text)
-    if resume_lang:
-        have.add(resume_lang)
+    # ── what the candidate has: {language: level or None}
+    if (my_languages or '').strip():
+        have = find_languages(my_languages[:500])
+        source = 'settings'
+    else:
+        source = 'resume'
+        have = find_languages(resume_text)
+        for item in result.get('languages_resume') or []:
+            name = item.get('language') if isinstance(item, dict) else item
+            if not isinstance(name, str) or not name.strip():
+                continue
+            lang = normalize_language(name)
+            lvl = parse_level(str(item.get('level', ''))) if isinstance(item, dict) else None
+            if lang not in have or (lvl or 0) > (have[lang] or 0):
+                have[lang] = lvl if lvl else have.get(lang)
+        resume_lang = detect_text_language(resume_text)
+        if resume_lang and not have.get(resume_lang):
+            have[resume_lang] = 3  # a resume written in a language: at least working fluency
 
-    # what the job asks for
+    # ── what the job needs: {language: (kind, level)}
+    jd_levels = find_languages(description)
     required = {}
     for item in result.get('languages_required') or []:
         if not isinstance(item, dict):
@@ -504,46 +580,59 @@ def apply_language_check(result: dict, description: str, resume_text: str) -> No
         lang = normalize_language(item.get('language', ''))
         if not lang:
             continue
-        level = 'mandatory' if str(item.get('level', '')).lower().startswith('mand') else 'nice-to-have'
-        if required.get(lang) != 'mandatory':
-            required[lang] = level
+        kind = 'mandatory' if str(item.get('level', '')).lower().startswith('mand') else 'nice-to-have'
+        need = jd_levels.get(lang) or parse_level(str(item.get('min_level', ''))) or DEFAULT_REQUIRED_LEVEL
+        if lang not in required or kind == 'mandatory':
+            required[lang] = (kind, need)
     jd_lang = detect_text_language(description)
     if jd_lang and jd_lang not in required:
-        required[jd_lang] = 'inferred'  # posting is written in it, no explicit requirement
+        required[jd_lang] = ('inferred', DEFAULT_REQUIRED_LEVEL)
 
-    languages = [{'language': lang, 'level': level, 'met': lang in have} for lang, level in required.items()]
+    languages = []
+    for lang, (kind, need) in required.items():
+        has_lang = lang in have
+        lvl = have.get(lang)
+        if not has_lang:
+            met, reason = False, 'missing'
+        elif lvl is not None and lvl < need:
+            met, reason = False, 'level'
+        else:
+            met, reason = True, ''  # level not stated counts as met
+        languages.append({'language': lang, 'level': kind, 'need': LEVEL_NAMES[need],
+                          'have': LEVEL_NAMES.get(lvl) if has_lang else None,
+                          'met': met, 'reason': reason})
     result['languages'] = languages
     result['languages_resume'] = sorted(have)
+    result['language_source'] = source
 
-    missing_mandatory = [l for l in languages if l['level'] == 'mandatory' and not l['met']]
-    missing_inferred = [l for l in languages if l['level'] == 'inferred' and not l['met']]
-    if missing_mandatory:
-        result['language_status'] = 'not_met'
-    elif missing_inferred:
-        result['language_status'] = 'likely_not_met'
-    elif languages:
-        result['language_status'] = 'met'
-    else:
-        result['language_status'] = 'none'
+    blocking = [l for l in languages if l['level'] == 'mandatory' and not l['met']]
+    flagged = [l for l in languages if l['level'] == 'inferred' and not l['met']]
+    result['language_status'] = ('not_met' if blocking else 'likely_not_met' if flagged
+                                 else 'met' if languages else 'none')
 
     result['language_capped'] = False
-    if missing_mandatory:
-        listed = {str(m.get('skill', '')).lower() for m in result.get('missing', [])}
-        for l in missing_mandatory:
-            if l['language'].lower() not in listed:
-                result.setdefault('missing', []).append(
-                    {'skill': l['language'], 'required': 'mandatory language, not on resume'})
-        # the model sometimes lists the language as matched anyway
-        names = {l['language'].lower() for l in missing_mandatory}
-        result['matched'] = [m for m in result.get('matched', []) if str(m.get('skill', '')).lower() not in names]
-        try:
-            score = int(result.get('score', 0))
-        except (TypeError, ValueError):
-            score = 0
-        if score > LANGUAGE_CAP_SCORE:
-            result['score'] = LANGUAGE_CAP_SCORE
-            result['verdict'] = _verdict_for(LANGUAGE_CAP_SCORE)
-            result['language_capped'] = True
+    if not blocking:
+        return
+    names = {l['language'].lower() for l in blocking}
+    result['matched'] = [m for m in result.get('matched', []) if str(m.get('skill', '')).lower() not in names]
+    listed = {str(m.get('skill', '')).lower() for m in result.get('missing', []) + result.get('partial', [])}
+    for l in blocking:
+        if l['language'].lower() in listed:
+            continue
+        if l['reason'] == 'missing':
+            result.setdefault('missing', []).append(
+                {'skill': l['language'], 'required': 'mandatory language, not on resume'})
+        else:
+            result.setdefault('partial', []).append(
+                {'skill': l['language'], 'note': f"needs {l['need']}, you have {l['have']}"})
+    try:
+        score = int(result.get('score', 0))
+    except (TypeError, ValueError):
+        score = 0
+    if score > LANGUAGE_CAP_SCORE:
+        result['score'] = LANGUAGE_CAP_SCORE
+        result['verdict'] = _verdict_for(LANGUAGE_CAP_SCORE)
+        result['language_capped'] = True
 
 
 def score_fit_batch_urls(urls: list[str], resume_text: str, api_key: str = '') -> list[dict]:

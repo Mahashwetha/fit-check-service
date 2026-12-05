@@ -9,7 +9,7 @@ The extension reads the job description from the page you are looking at and sen
 1. Open `comet://extensions` (in Chrome: `chrome://extensions`).
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose this `extension` folder.
-4. The options page opens. Upload your resume (PDF or DOCX). Optionally add your Gemini API key.
+4. The options page opens. Upload your resume (PDF or DOCX). Optionally add your Gemini API key, and under **Your languages** your real levels (e.g. `English: native, French: B1`): they replace what the resume says when a job needs a language, so a posting that needs fluent French is flagged "French level low".
 5. Pin the extension: click the puzzle icon in the toolbar, then the pin next to **Fit-Check**.
 
 After you change any file here, click the reload icon on the Fit-Check card in `comet://extensions`, then refresh the job tabs.

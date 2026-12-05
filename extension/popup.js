@@ -23,7 +23,9 @@ function langLine(r) {
   const parts = langs.map((l) => {
     const cls = l.met ? 'm' : l.level === 'mandatory' ? 'n' : l.level === 'inferred' ? 'p' : '';
     const why = l.level === 'inferred' ? 'posting language' : l.level;
-    return `<span class="${cls}">${esc(l.language)} (${esc(why)}${l.met ? ', on resume' : ', not on resume'})</span>`;
+    const lvl = l.level === 'nice-to-have' ? '' : `, needs ${l.need}`;
+    const have = l.have ? `, you: ${l.have}` : l.reason === 'missing' ? ', you: none' : '';
+    return `<span class="${cls}">${esc(l.language)} (${esc(why + lvl + have)})</span>`;
   });
   const cap = r.language_capped ? ' Score capped at Moderate.' : '';
   return `<div class="chips"><b>Languages</b> ${parts.join(', ')}<span class="note">${cap}</span></div>`;

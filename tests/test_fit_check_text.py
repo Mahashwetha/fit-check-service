@@ -202,14 +202,14 @@ def test_nice_to_have_language_does_not_cap():
     scorer.apply_language_check(r, '', EN_RESUME)
     assert r['language_status'] == 'met'  # only mandatory or inferred languages count against the fit
     assert r['score'] == 78
-    assert r['languages'] == [{'language': 'French', 'level': 'nice-to-have', 'met': False}]
+    assert r['languages'][0]['met'] is False and r['languages'][0]['reason'] == 'missing'
 
 
 def test_jd_written_in_french_is_flagged_without_cap():
     r = _result()
     scorer.apply_language_check(r, FR_JD, EN_RESUME)
     assert r['language_status'] == 'likely_not_met'
-    assert r['languages'] == [{'language': 'French', 'level': 'inferred', 'met': False}]
+    assert [(l['language'], l['level'], l['met']) for l in r['languages']] == [('French', 'inferred', False)]
     assert r['score'] == 78
 
 
@@ -229,3 +229,65 @@ def test_endpoint_returns_language_fields(client, monkeypatch):
     assert body['language_status'] == 'not_met'
     assert body['score'] == scorer.LANGUAGE_CAP_SCORE and body['verdict'] == 'Moderate'
     assert any(m['skill'] == 'French' for m in body['missing'])
+
+
+# ── Language levels ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize('text,expected', [
+    ('Languages: English (native), French (B1)', {'English': 4, 'French': 2}),
+    ('Fluent English, basic French', {'English': 3, 'French': 1}),
+    ('French: courant; English: C1', {'French': 3, 'English': 3}),
+    ('Anglais courant, Français langue maternelle', {'English': 3, 'French': 4}),
+    ('English (native, bilingual), French A2', {'English': 4, 'French': 1}),
+    ('English and French', {'English': None, 'French': None}),
+])
+def test_find_languages_with_levels(text, expected):
+    assert scorer.find_languages(text) == expected
+
+
+def test_level_below_required_caps_and_goes_to_partial():
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, 'Fluent French is mandatory for this role.', EN_RESUME + ' Languages: French (A2).')
+    fr = r['languages'][0]
+    assert (fr['need'], fr['have'], fr['met'], fr['reason']) == ('fluent', 'basic', False, 'level')
+    assert r['language_status'] == 'not_met' and r['score'] == scorer.LANGUAGE_CAP_SCORE
+    assert {'skill': 'French', 'note': 'needs fluent, you have basic'} in r['partial']
+    assert not any(m['skill'] == 'French' for m in r['missing'])
+
+
+def test_required_without_level_means_fluent():
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME + ' French: intermediate.')
+    assert r['languages'][0]['need'] == 'fluent' and r['languages'][0]['reason'] == 'level'
+
+
+def test_explicit_lower_requirement_is_met_by_intermediate():
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, 'Basic French is required to talk to the warehouse team.', EN_RESUME + ' French (B1).')
+    assert r['languages'][0]['need'] == 'basic' and r['languages'][0]['met'] is True
+    assert r['score'] == 78
+
+
+def test_level_not_stated_counts_as_met():
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    scorer.apply_language_check(r, '', EN_RESUME + ' Languages: English, French.')
+    assert r['languages'][0]['met'] is True and r['languages'][0]['have'] is None
+
+
+def test_my_languages_override_the_resume():
+    resume = EN_RESUME + ' Languages: French (fluent).'
+    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'}],
+                languages_resume=[{'language': 'French', 'level': 'fluent'}])
+    scorer.apply_language_check(r, '', resume, my_languages='English: native, French: B1')
+    assert r['language_source'] == 'settings'
+    assert r['languages'][0]['have'] == 'intermediate' and r['languages'][0]['met'] is False
+    assert r['score'] == scorer.LANGUAGE_CAP_SCORE
+
+
+def test_my_languages_sent_to_endpoint(client, monkeypatch):
+    reply = dict(GEMINI_REPLY, languages_required=[{'language': 'French', 'level': 'mandatory'}])
+    monkeypatch.setattr(scorer, '_call_gemini', lambda *a, **k: json.dumps(reply))
+    r = _post(client, {'jd_text': JD + ' Fluent French is mandatory.', 'my_languages': 'French: C1'})
+    body = r.json()
+    assert body['language_source'] == 'settings' and body['language_status'] == 'met'
+    assert body['score'] == 72

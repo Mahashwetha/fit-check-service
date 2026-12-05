@@ -102,7 +102,25 @@ def test_missing_mandatory_language_tag_and_cap(ext):
     if os.environ.get('FITCHECK_SCREENSHOTS'):
         page.screenshot(path=os.path.join(os.environ['FITCHECK_SCREENSHOTS'], 'badge_language.png'))
     panel = page.locator(PANEL).inner_text()
-    assert 'not on your resume' in panel and 'Score capped at Moderate' in panel
+    assert 'not in your resume' in panel and 'Score capped at Moderate' in panel
+    assert 'Your languages' in panel  # hint to set real levels
+
+
+def test_languages_setting_below_level(ext):
+    ext.set_storage({'myLanguages': 'English: native, French: B1'})
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/777')  # "Fluent French is mandatory"
+    wait_pill(page, r'60\s+Moderate')
+    assert 'French level low' in pill_text(page)
+    page.locator(PILL).click()
+    panel = page.locator(PANEL).inner_text()
+    assert 'needs fluent, you have intermediate' in panel
+
+
+def test_languages_setting_fluent_enough(ext):
+    ext.set_storage({'myLanguages': 'French: C1, English: native'})
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/777')
+    wait_pill(page, r'78\s+Good')  # not capped
+    assert 'level low' not in pill_text(page) and 'Needs' not in pill_text(page)
 
 
 def test_posting_written_in_french_is_flagged(ext):
@@ -256,6 +274,7 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     opts.set_input_files('#resumeFile', str(resume_file))
     wait_for(lambda: 'Resume saved' in opts.locator('#status').inner_text(), msg='resume saved')
     opts.fill('#apiKey', 'my-key')
+    opts.fill('#myLanguages', 'English: native, French: B1')
     opts.fill('#serviceUrl', ext.service.base + '/')
     opts.uncheck('#autoCheck')
     opts.click('#save')
@@ -263,6 +282,7 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     st = ext.storage()
     assert st['resume']['name'] == resume_file.name and len(st['resume']['data']) > 100
     assert st['apiKey'] == 'my-key'
+    assert st['myLanguages'] == 'English: native, French: B1'
     assert st['serviceUrl'] == ext.service.base  # trailing slash trimmed
     assert st['autoCheck'] is False
 

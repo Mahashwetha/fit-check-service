@@ -37,6 +37,10 @@
     <label><input type="checkbox" id="autoCheck"> Check automatically when I open a job posting</label>
     <p class="hint">Works on LinkedIn Jobs, Welcome to the Jungle, Indeed, Greenhouse, Lever, Ashby, Workable and SmartRecruiters. On any other page use the toolbar button and click "Check fit". Results are cached per job, so revisiting a job uses no quota.</p>
 
+    <label for="myLanguages">Your languages (optional)</label>
+    <input type="text" id="myLanguages" placeholder="e.g. English: native, French: B1" autocomplete="off">
+    <p class="hint">Your real level, in your own words: A1-C2, basic, intermediate, fluent, native. When filled in, it is used instead of what the resume says, so a job that needs fluent French is flagged if you put French: B1.</p>
+
     <label for="apiKey">Gemini API key (optional)</label>
     <input type="password" id="apiKey" placeholder="Leave empty to use the free daily checks" autocomplete="off">
     <p class="hint">Without a key you get the service's free checks per day. With your own key there is no daily cap. Get one at aistudio.google.com/apikey.</p>

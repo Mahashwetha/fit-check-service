@@ -143,24 +143,38 @@
   // Spoken-language check from the service (languages / language_status)
   function langTag(r) {
     const langs = r.languages || [];
-    const no = langs.filter((l) => l.level === 'mandatory' && !l.met).map((l) => l.language);
-    if (no.length) return `<span class="tag no" title="Mandatory language not on your resume">Needs ${esc(no.join(', '))}</span>`;
+    const missing = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason !== 'level').map((l) => l.language);
+    if (missing.length) return `<span class="tag no" title="Mandatory language you do not have">Needs ${esc(missing.join(', '))}</span>`;
+    const low = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason === 'level').map((l) => l.language);
+    if (low.length) return `<span class="tag no" title="Mandatory language, your level is below what the job needs">${esc(low.join(', '))} level low</span>`;
     const maybe = langs.filter((l) => l.level === 'inferred' && !l.met).map((l) => l.language);
     if (maybe.length) return `<span class="tag maybe" title="The posting is written in this language">${esc(maybe.join(', '))}?</span>`;
     return '';
   }
 
+  // "French: mandatory, needs fluent, you have intermediate"
+  function langDetail(l, src) {
+    const what = l.level === 'inferred' ? 'posting is written in it' : l.level;
+    let state;
+    if (!l.have && l.reason === 'missing') state = `not in your ${src}`;
+    else if (!l.have) state = `in your ${src}, level not stated`;
+    else state = `you have ${l.have}`;
+    const need = l.level === 'nice-to-have' ? '' : `needs ${l.need}, `;
+    return `${what}, ${need}${state}`;
+  }
+
   function langSection(r) {
     const langs = r.languages || [];
     if (!langs.length) return r.language ? `<div class="note">Language: ${esc(r.language)}</div>` : '';
+    const src = r.language_source === 'settings' ? 'languages setting' : 'resume';
     const items = langs.map((l) => {
       const cls = l.met ? 'ok' : l.level === 'nice-to-have' ? '' : l.level === 'inferred' ? 'maybe' : 'no';
-      const what = l.level === 'inferred' ? 'posting is written in it' : l.level;
-      const state = l.met ? 'on your resume' : 'not on your resume';
-      return `<li class="${cls}">${esc(l.language)} <span class="note">${esc(what)}, ${state}</span></li>`;
+      return `<li class="${cls}">${esc(l.language)} <span class="note">${esc(langDetail(l, src))}</span></li>`;
     }).join('');
-    const cap = r.language_capped ? '<div class="note">Score capped at Moderate: a mandatory language is missing.</div>' : '';
-    return `<div class="sec lang"><b>Languages</b><ul>${items}</ul>${cap}</div>`;
+    const cap = r.language_capped
+      ? '<div class="note">Score capped at Moderate: a mandatory language is missing or below the needed level.</div>' : '';
+    const how = r.language_source === 'settings' ? '' : '<div class="note">Not fluent? Set your real levels under "Your languages" in options.</div>';
+    return `<div class="sec lang"><b>Languages</b><ul>${items}</ul>${cap}${how}</div>`;
   }
 
   function shortError() {

@@ -23,7 +23,7 @@ from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls
 
-app = FastAPI(title='Fit-Check Service', version='1.5')
+app = FastAPI(title='Fit-Check Service', version='1.6')
 
 # The browser extension calls the API from a chrome-extension:// origin (Chrome, Comet,
 # Edge, Brave). The web UI is same-origin and does not need CORS.
@@ -745,10 +745,12 @@ async def fit_check_upload(
     company: str = Form(''),
     api_key: str = Form(''),
     jd_text: str = Form(''),
+    my_languages: str = Form(''),
     resume: UploadFile = File(...),
 ):
     # jd_text: job description already read from the page (browser extension);
     # url is then only metadata. Without jd_text the description is fetched from url.
+    # my_languages: the user's own levels ("English: native, French: B1"), overriding the resume.
     if not url.strip() and len(jd_text.strip()) < 100:
         raise HTTPException(status_code=400, detail='Provide a job URL or the job description text (jd_text).')
     ip = _get_ip(request)
@@ -766,7 +768,7 @@ async def fit_check_upload(
         raise HTTPException(status_code=400, detail='Could not extract text from resume. Try a different file.')
     try:
         result = score_fit(url.strip(), resume_text, title=title, company=company, api_key=api_key,
-                           jd_text=jd_text)
+                           jd_text=jd_text, my_languages=my_languages)
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
