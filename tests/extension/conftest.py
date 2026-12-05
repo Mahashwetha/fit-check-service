@@ -59,6 +59,16 @@ def fake_gemini(prompt, api_key='', temperature=0.2):
     with GEMINI.lock:
         GEMINI.prompts.append(prompt)
     marker = (re.findall(r'MARKER-[\w-]+', prompt) or [''])[0]
+    if prompt.startswith('Extract facts'):  # cover letter: per-resume profile
+        return json.dumps({'location': '', 'languages': [], 'project_names': [], 'projects_para': ''})
+    if prompt.startswith('You are a cover letter writer'):
+        return json.dumps({
+            'candidate_name': 'Test Candidate', 'opening_type': 'capability',
+            'opening_para': 'Acme needs Python services. I have built them for years.',
+            'company_value_prop': 'data platforms', 'role_hook': 'building services',
+            'matched_para': f'LETTER-{marker} I built Python services on PostgreSQL.',
+            'gap_para': 'I have not used Kafka in production.',
+        })
     score, verdict = SCORES.get(marker, (71, 'Good'))
     return json.dumps({
         'score': score, 'verdict': verdict, 'title': '', 'company': '',

@@ -8,9 +8,10 @@
   const DEBOUNCE_MS = 1500;   // wait for the new job panel to render
   const RETRY_MS = 700;
   const RETRIES = 8;
-  const MIN_JD_CHARS = 120;
+  const MIN_JD_CHARS = 120;  // short but real postings exist; the server needs > 100
   const DEFAULT_MAX_APPLICANTS = 25;  // auto-check only jobs with this many applicants or fewer (0 = no limit)
-  let maxApplicants = DEFAULT_MAX_APPLICANTS;  // short but real postings exist; the server needs > 100
+  const LETTER_MIN_SCORE = 65;  // same threshold as the web app's cover letter button
+  let maxApplicants = DEFAULT_MAX_APPLICANTS;
 
   let currentKey = null;
   let debounceTimer = null;
@@ -18,6 +19,8 @@
   let lastText = { key: null, text: '' };
   let state = { key: null, phase: 'idle', result: null, error: null, code: null, cached: false, title: '', company: '' };
   let dismissedKey = null;
+  let lastJob = null;   // the job last sent for checking (text reused for the cover letter)
+  let letter = null;    // { key, phase: 'loading'|'done'|'error', text, error }
 
   // ── Badge (shadow DOM keeps page CSS out) ──────────────────────────────────
   const host = document.createElement('div');
@@ -65,6 +68,8 @@
       .err { color: #92400e; }
       .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
       .tag.no { background: #fee2e2; color: #b91c1c; } .tag.maybe { background: #fef3c7; color: #92400e; }
+      .letter textarea { width: 100%; height: 220px; resize: vertical; border: 1px solid #d1d5db; border-radius: 8px;
+                         padding: 8px; font-size: 12px; line-height: 1.5; color: #111827; background: #faf5ff; }
       .lang li.no { color: #b91c1c; } .lang li.maybe { color: #92400e; } .lang li.ok { color: #047857; }
     </style>
     <div class="wrap"><div class="panel" hidden></div><div class="pill" role="button" tabindex="0"></div></div>`;
@@ -144,6 +149,7 @@
       <h3>${esc(title || 'This job')}</h3>
       <div class="sub">${esc(company)}${company ? ' · ' : ''}Score ${esc(r.score)} · ${esc(verdict)}</div>
       ${r.recommendation ? `<div class="rec">${esc(r.recommendation)}</div>` : ''}
+      ${letterSection()}
       ${langSection(r)}
       ${listHtml('m', 'Matched', r.matched, (i) => `${esc(i.skill)} <span class="note">${esc(i.evidence)}</span>`)}
       ${listHtml('p', 'Partial', r.partial, (i) => `${esc(i.skill)} <span class="note">${esc(i.note)}</span>`)}
@@ -151,8 +157,87 @@
       ${listHtml('e', 'On your resume, not asked for', r.extra, (i) => esc(i.skill))}
       ${r.company_blurb ? `<div class="sec"><b>Company</b>${esc(r.company_blurb)}</div>` : ''}
       ${r.role_blurb ? `<div class="sec"><b>Role</b>${esc(r.role_blurb)}</div>` : ''}
-      <div class="row"><button class="btn" data-act="recheck">Re-check</button>
+      <div class="row">${letterAllowed(r) && !(letter && letter.key === state.key)
+        ? '<button class="btn primary" data-act="letter">Cover letter</button>' : ''}
+        <button class="btn" data-act="recheck">Re-check</button>
         <span class="note">${esc(notes.join(' '))}</span></div>`;
+  }
+
+  // ── Cover letter ───────────────────────────────────────────────────────────
+  function letterAllowed(r) {
+    return r && typeof r.score === 'number' && r.score >= LETTER_MIN_SCORE && r.description_used !== false
+      && lastJob && lastJob.key === state.key;
+  }
+
+  function letterSection() {
+    if (!letter || letter.key !== state.key) return '';
+    if (letter.phase === 'loading') {
+      return '<div class="sec letter"><b>Cover letter</b><span class="note">Writing your cover letter (about 10 to 30s)...</span></div>';
+    }
+    if (letter.phase === 'error') {
+      return `<div class="sec letter"><b>Cover letter</b><div class="err">${esc(letter.error)}</div>
+        <div class="row"><button class="btn primary" data-act="letter">Try again</button></div></div>`;
+    }
+    return `<div class="sec letter"><b>Cover letter</b>
+      <textarea spellcheck="false">${esc(letter.text)}</textarea>
+      <div class="row"><button class="btn primary" data-act="copyletter">Copy</button>
+        <button class="btn" data-act="downloadletter">Download</button>
+        <button class="btn" data-act="redoletter">Rewrite</button>
+        <span class="note">Read it and edit before sending.</span></div></div>`;
+  }
+
+  async function makeLetter(force) {
+    const job = lastJob;
+    if (!job || job.key !== state.key) return;
+    letter = { key: job.key, phase: 'loading' };
+    expanded = true;
+    render();
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'coverLetter', job, force });
+    } catch (e) {
+      res = { ok: false, message: 'The extension was updated or reloaded. Refresh this page.' };
+    }
+    if (!letter || letter.key !== job.key) return; // moved to another job meanwhile
+    letter = res && res.ok
+      ? { key: job.key, phase: 'done', text: res.text }
+      : { key: job.key, phase: 'error', error: (res && res.message) || 'Could not write the cover letter.' };
+    render();
+    const box = root.querySelector('.letter');
+    if (box) box.scrollIntoView({ block: 'nearest' });
+  }
+
+  function letterText() {
+    const ta = root.querySelector('.letter textarea');
+    return ta ? ta.value : (letter && letter.text) || '';  // keeps the user's edits
+  }
+
+  function fileName() {
+    const clean = (x) => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const parts = [clean(state.company), clean(state.title)].filter(Boolean);
+    return 'Cover letter' + (parts.length ? ' - ' + parts.join(' - ') : '') + '.txt';
+  }
+
+  async function copyLetter(btn) {
+    const text = letterText();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = root.querySelector('.letter textarea');
+      if (ta) { ta.select(); document.execCommand('copy'); }
+    }
+    if (btn) { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); }
+  }
+
+  function downloadLetter() {
+    const url = URL.createObjectURL(new Blob([letterText()], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName();
+    root.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   // Spoken-language check from the service (languages / language_status)
@@ -202,6 +287,11 @@
     }
   }
 
+  root.addEventListener('input', (ev) => {
+    // keep edits to the letter when the panel re-renders
+    if (letter && ev.target.matches && ev.target.matches('.letter textarea')) letter.text = ev.target.value;
+  });
+
   root.addEventListener('click', (ev) => {
     const act = ev.target.closest && ev.target.closest('[data-act]');
     const a = act && act.getAttribute('data-act');
@@ -209,6 +299,10 @@
     if (a === 'options') { chrome.runtime.sendMessage({ type: 'openOptions' }); return; }
     if (a === 'recheck') { runCheck({ force: true, manual: true }); return; }
     if (a === 'checkanyway') { runCheck({ manual: true }); return; }
+    if (a === 'letter') { makeLetter(false); return; }
+    if (a === 'redoletter') { makeLetter(true); return; }
+    if (a === 'copyletter') { copyLetter(act); return; }
+    if (a === 'downloadletter') { downloadLetter(); return; }
     if (ev.target.closest('.pill')) {
       if (state.phase === 'done' || state.phase === 'error' || state.phase === 'skipped') { expanded = !expanded; render(); }
     }
@@ -241,6 +335,7 @@
     const info = X.pageInfo();
     if (manual && dismissedKey === info.key) dismissedKey = null;
     expanded = manual ? expanded : false;
+    if (letter && letter.key !== info.key) letter = null;
     setState({ key: info.key, phase: 'loading', result: null, error: null, code: null });
     const job = await extractStable(myRun);
     if (!job || myRun !== runId) return;
@@ -253,6 +348,7 @@
       return;
     }
     lastText = { key: job.key, text: job.text };
+    lastJob = job;
     setState({ key: job.key, title: job.title, company: job.company, applicants: job.applicants || null });
     // crowded LinkedIn postings: show the applicant count instead of spending a check
     if (!manual && maxApplicants > 0 && job.applicants && job.applicants.count > maxApplicants) {

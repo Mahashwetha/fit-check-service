@@ -291,3 +291,69 @@ def test_my_languages_sent_to_endpoint(client, monkeypatch):
     body = r.json()
     assert body['language_source'] == 'settings' and body['language_status'] == 'met'
     assert body['score'] == 72
+
+
+# ── Cover letter from page text (browser extension) ──────────────────────────
+
+COVER_REPLY = {
+    'candidate_name': 'Jane Doe', 'opening_type': 'capability',
+    'opening_para': 'Acme needs strong Python services. I have built them for five years.',
+    'company_value_prop': 'data platforms', 'role_hook': 'building services',
+    'matched_para': 'I built REST APIs with FastAPI and PostgreSQL.',
+    'gap_para': 'I have not used Kafka, but I built data pipelines.',
+}
+PROFILE_REPLY = {'location': '', 'languages': [], 'project_names': [], 'projects_para': ''}
+
+
+def _cover_gemini(calls):
+    def fake(prompt, api_key='', temperature=0.2):
+        calls['prompts'].append(prompt)
+        return json.dumps(PROFILE_REPLY if prompt.startswith('Extract facts') else COVER_REPLY)
+    return fake
+
+
+def _post_cover(client, data):
+    files = {'resume': ('resume.docx', _resume_docx(),
+                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
+    return client.post('/cover-letter', data=data, files=files)
+
+
+def test_cover_letter_uses_jd_text_without_fetching(client, monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', _cover_gemini(client.calls))
+    jd = 'MARKER-cl We need a backend engineer with Python, FastAPI and Kafka. ' * 4
+    r = _post_cover(client, {'jd_text': jd, 'url': 'https://www.linkedin.com/jobs/view/1/',
+                             'title': 'Backend Engineer', 'company': 'Acme'})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert 'Acme needs strong Python services.' in body['text']
+    assert body['text'].rstrip().endswith('Jane')
+    assert body['profile']['fingerprint']
+    assert client.calls['fetched'] == []
+    assert any('MARKER-cl' in p for p in client.calls['prompts'])
+
+
+def test_cover_letter_reuses_profile(client, monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', _cover_gemini(client.calls))
+    jd = 'We need a backend engineer with Python, FastAPI and Kafka for our platform. ' * 3
+    first = _post_cover(client, {'jd_text': jd, 'company': 'Acme'}).json()
+    n = len(client.calls['prompts'])
+    _post_cover(client, {'jd_text': jd, 'company': 'Acme', 'profile': json.dumps(first['profile'])})
+    assert len(client.calls['prompts']) == n + 1  # no second profile call
+
+
+def test_cover_letter_needs_url_or_text(client):
+    r = _post_cover(client, {'jd_text': 'too short'})
+    assert r.status_code == 400
+
+
+def test_cover_letter_url_still_fetches(client, monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', _cover_gemini(client.calls))
+    r = _post_cover(client, {'url': 'https://example.com/job'})
+    assert client.calls['fetched'] == ['https://example.com/job']
+    assert r.status_code == 400  # the fake fetch finds no description
+
+
+def test_cover_letter_cors_for_extension(client):
+    r = client.options('/cover-letter', headers={
+        'Origin': 'chrome-extension://' + 'a' * 32, 'Access-Control-Request-Method': 'POST'})
+    assert r.headers.get('access-control-allow-origin') == 'chrome-extension://' + 'a' * 32

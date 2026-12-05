@@ -9,7 +9,13 @@ import hashlib
 import json
 import re
 
-from scorer import _call_gemini, _extract_json, fetch_job_info
+import scorer
+from scorer import _extract_json, clean_jd_text
+
+
+def _call_gemini(*args, **kwargs):
+    # looked up at call time so tests (and the extension e2e suite) can fake scorer._call_gemini
+    return scorer._call_gemini(*args, **kwargs)
 
 BANNED_OPENINGS = ("i am writing", "i'm writing", "express my interest", "i am excited",
                    "i'm excited", "with over", "i am thrilled", "i would like to apply",
@@ -163,9 +169,14 @@ def _assemble(candidate_name: str, role: str, company: str, parts: dict, profile
 
 
 def generate_cover_letter(url: str, title: str, company: str, resume_text: str, api_key: str = '',
-                          profile: dict | None = None) -> tuple[str, dict]:
-    """Fetch the job description and return (cover letter text, profile to cache in the browser)."""
-    description, ld_title, ld_company = fetch_job_info(url)
+                          profile: dict | None = None, jd_text: str = '') -> tuple[str, dict]:
+    """Return (cover letter text, profile to cache in the browser). The job description comes
+    from jd_text when the client already read it from the page (browser extension), else from url."""
+    jd_text = clean_jd_text(jd_text)
+    if len(jd_text) > 100:
+        description, ld_title, ld_company = jd_text, '', ''
+    else:
+        description, ld_title, ld_company = scorer.fetch_job_info(url)
     if not description or len(description) <= 100:
         raise ValueError("Couldn't fetch the job description, so a tailored cover letter isn't possible. Open the job directly and copy the description.")
     role = title or ld_title or 'this role'

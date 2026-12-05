@@ -81,8 +81,8 @@ $('test').addEventListener('click', async () => {
 });
 
 $('clear').addEventListener('click', async () => {
-  await chrome.storage.local.remove(['cache', 'lastStatus']);
-  status('Cached results cleared.');
+  await chrome.storage.local.remove(['cache', 'lastStatus', 'letters']);
+  status('Cached results and cover letters cleared.');
 });
 
 load();

@@ -347,3 +347,69 @@ def test_skipped_state_reaches_the_popup(ext):
         return null;
     }""")
     assert state and state['applicants']['count'] == 101 and state['maxApplicants'] == 25
+
+
+# ── Cover letter ──────────────────────────────────────────────────────────────
+
+LETTER = '#fit-check-badge-host .letter textarea'
+
+
+def _btn(page, act):
+    return page.locator(f'#fit-check-badge-host [data-act="{act}"]')
+
+
+def test_cover_letter_from_badge(ext):
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+    page.locator(PILL).click()
+    _btn(page, 'letter').click()
+    wait_for(lambda: page.locator(LETTER).count() == 1, msg='letter shown')
+    text = page.locator(LETTER).input_value()
+    assert text.startswith('Respected Hiring Manager,')
+    assert 'LETTER-MARKER-greenhouse' in text, 'the page text must be used for the letter'
+    assert text.rstrip().endswith('Test')
+    # profile prompt + letter prompt, after the one scoring call
+    assert len(GEMINI.prompts) == 3
+
+    # edits survive re-rendering; download uses the edited text
+    page.locator(LETTER).fill(text + '\nPS edited')
+    page.locator(PILL).click()
+    page.locator(PILL).click()
+    assert page.locator(LETTER).input_value().endswith('PS edited')
+    with page.expect_download() as dl:
+        _btn(page, 'downloadletter').click()
+    d = dl.value
+    assert d.suggested_filename == 'Cover letter - Acme - Data Engineer.txt'
+    assert open(d.path(), encoding='utf-8').read().endswith('PS edited')
+
+    # reopening the job reuses the saved letter and the saved profile
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+    page.locator(PILL).click()
+    _btn(page, 'letter').click()
+    wait_for(lambda: page.locator(LETTER).count() == 1, msg='saved letter shown')
+    assert len(GEMINI.prompts) == 3
+    _btn(page, 'redoletter').click()
+    wait_for(lambda: len(GEMINI.prompts) == 4, msg='rewrite calls once, profile reused')
+    assert ext.storage()['clProfile']['profile']['fingerprint']
+
+
+def test_no_cover_letter_button_for_low_scores(ext):
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/777')  # capped at 60
+    wait_pill(page, r'60\s+Moderate')
+    page.locator(PILL).click()
+    assert _btn(page, 'letter').count() == 0
+
+
+def test_cover_letter_error_is_shown(ext, monkeypatch):
+    import scorer
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+
+    def down(*a, **k):
+        raise RuntimeError('Gemini API rate limit hit. Wait a minute.')
+    monkeypatch.setattr(scorer, '_call_gemini', down)
+    page.locator(PILL).click()
+    _btn(page, 'letter').click()
+    wait_for(lambda: 'rate limit' in page.locator(PANEL).inner_text(), msg='letter error')
+    assert _btn(page, 'letter').count() == 1  # Try again

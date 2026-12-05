@@ -23,7 +23,7 @@ from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls
 
-app = FastAPI(title='Fit-Check Service', version='1.6')
+app = FastAPI(title='Fit-Check Service', version='1.7')
 
 # The browser extension calls the API from a chrome-extension:// origin (Chrome, Comet,
 # Edge, Brave). The web UI is same-origin and does not need CORS.
@@ -783,13 +783,16 @@ async def fit_check_upload(
 
 @app.post('/cover-letter')
 async def cover_letter(
-    url: str = Form(...),
+    url: str = Form(''),
+    jd_text: str = Form(''),
     title: str = Form(''),
     company: str = Form(''),
     api_key: str = Form(''),
     resume: UploadFile = File(...),
     profile: str = Form(''),
 ):
+    if not url.strip() and len(jd_text.strip()) < 100:
+        raise HTTPException(status_code=400, detail='Provide a job URL or the job description text (jd_text).')
     file_bytes = await resume.read()
     if not file_bytes:
         raise HTTPException(status_code=400, detail='Resume file is empty.')
@@ -807,7 +810,8 @@ async def cover_letter(
         except (ValueError, TypeError):
             cached = None
     try:
-        text, new_profile = generate_cover_letter(url, title, company, resume_text, api_key=api_key, profile=cached)
+        text, new_profile = generate_cover_letter(url.strip(), title, company, resume_text, api_key=api_key,
+                                                profile=cached, jd_text=jd_text)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
