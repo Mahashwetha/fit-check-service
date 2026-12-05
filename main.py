@@ -23,7 +23,7 @@ from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls
 
-app = FastAPI(title='Fit-Check Service', version='1.7')
+app = FastAPI(title='Fit-Check Service', version='1.8')
 
 # The browser extension calls the API from a chrome-extension:// origin (Chrome, Comet,
 # Edge, Brave). The web UI is same-origin and does not need CORS.
@@ -785,6 +785,8 @@ async def fit_check_upload(
 async def cover_letter(
     url: str = Form(''),
     jd_text: str = Form(''),
+    greeting: str = Form(''),
+    work_mode: str = Form(''),
     title: str = Form(''),
     company: str = Form(''),
     api_key: str = Form(''),
@@ -811,7 +813,8 @@ async def cover_letter(
             cached = None
     try:
         text, new_profile = generate_cover_letter(url.strip(), title, company, resume_text, api_key=api_key,
-                                                profile=cached, jd_text=jd_text)
+                                                profile=cached, jd_text=jd_text,
+                                                greeting=greeting, work_mode=work_mode)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:

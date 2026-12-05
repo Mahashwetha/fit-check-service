@@ -301,6 +301,7 @@ COVER_REPLY = {
     'company_value_prop': 'data platforms', 'role_hook': 'building services',
     'matched_para': 'I built REST APIs with FastAPI and PostgreSQL.',
     'gap_para': 'I have not used Kafka, but I built data pipelines.',
+    'motivation_sentence': 'I want to keep building reliable backend services',
 }
 PROFILE_REPLY = {'location': '', 'languages': [], 'project_names': [], 'projects_para': ''}
 
@@ -357,3 +358,28 @@ def test_cover_letter_cors_for_extension(client):
     r = client.options('/cover-letter', headers={
         'Origin': 'chrome-extension://' + 'a' * 32, 'Access-Control-Request-Method': 'POST'})
     assert r.headers.get('access-control-allow-origin') == 'chrome-extension://' + 'a' * 32
+
+
+def test_cover_letter_is_generic_by_default(client, monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', _cover_gemini(client.calls))
+    jd = 'We need a backend engineer with Python, FastAPI and Kafka for our platform. ' * 3
+    text = _post_cover(client, {'jd_text': jd, 'company': 'Acme'}).json()['text']
+    assert text.startswith('Dear Hiring Manager,\n')
+    assert 'open to' not in text and 'engineering goals' not in text
+    assert 'I want to keep building reliable backend services.' in text
+    assert "how my background fits Acme's goals." in text
+
+
+def test_cover_letter_preferences(client, monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', _cover_gemini(client.calls))
+    jd = 'We need a backend engineer with Python, FastAPI and Kafka for our platform. ' * 3
+    text = _post_cover(client, {'jd_text': jd, 'company': 'Acme', 'greeting': '  Respected Hiring Manager ',
+                                'work_mode': 'remote, hybrid, or on-site'}).json()['text']
+    assert text.startswith('Respected Hiring Manager,\n')
+    assert 'I am open to remote, hybrid, or on-site roles.' in text
+
+
+def test_cover_letter_drops_cliche_motivation():
+    import cover_letter_gen as clg
+    assert clg._motivation({'motivation_sentence': 'I am excited to join.'}) == ''
+    assert clg._greeting('x' * 200).endswith(',') and len(clg._greeting('x' * 200)) <= 81

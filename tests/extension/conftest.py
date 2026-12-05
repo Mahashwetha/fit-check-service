@@ -68,6 +68,7 @@ def fake_gemini(prompt, api_key='', temperature=0.2):
             'company_value_prop': 'data platforms', 'role_hook': 'building services',
             'matched_para': f'LETTER-{marker} I built Python services on PostgreSQL.',
             'gap_para': 'I have not used Kafka in production.',
+            'motivation_sentence': 'I want to keep building reliable data services.',
         })
     score, verdict = SCORES.get(marker, (71, 'Good'))
     return json.dumps({

@@ -25,11 +25,13 @@ function keepAlive(on) {
 }
 
 async function settings() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants', 'letterGreeting', 'workMode']);
   return {
     serviceUrl: (s.serviceUrl || DEFAULT_SERVICE).replace(/\/+$/, ''),
     apiKey: s.apiKey || '',
     myLanguages: (s.myLanguages || '').trim(),
+    letterGreeting: (s.letterGreeting || '').trim(),
+    workMode: (s.workMode || '').trim(),
     resume: s.resume || null,
     resumeMeta: s.resumeMeta || null,
     autoCheck: s.autoCheck !== false,
@@ -203,7 +205,7 @@ async function handleCheck(job, force, tabId) {
 
 async function generateLetter(job, force) {
   const s = await settings();
-  const lkey = cacheKeyFor(job, s);
+  const lkey = cacheKeyFor(job, s) + '|' + s.letterGreeting + '|' + s.workMode;
   const store = await chrome.storage.local.get(['letters', 'clProfile']);
   const letters = store.letters || {};
   if (!force && letters[lkey]) return { text: letters[lkey].text, cached: true };
@@ -222,6 +224,8 @@ async function generateLetter(job, force) {
   fd.append('title', job.title || '');
   fd.append('company', job.company || '');
   fd.append('api_key', s.apiKey || '');
+  fd.append('greeting', s.letterGreeting);
+  fd.append('work_mode', s.workMode);
   const prof = store.clProfile;
   if (prof && s.resumeMeta && prof.savedAt === s.resumeMeta.savedAt) fd.append('profile', JSON.stringify(prof.profile));
 

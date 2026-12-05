@@ -275,6 +275,8 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     wait_for(lambda: 'Resume saved' in opts.locator('#status').inner_text(), msg='resume saved')
     opts.fill('#apiKey', 'my-key')
     opts.fill('#myLanguages', 'English: native, French: B1')
+    opts.fill('#letterGreeting', 'Respected Hiring Manager,')
+    opts.fill('#workMode', 'remote or hybrid')
     opts.fill('#serviceUrl', ext.service.base + '/')
     opts.uncheck('#autoCheck')
     assert opts.input_value('#maxApplicants') == '25'
@@ -288,6 +290,7 @@ def test_options_page_saves_settings_and_resume(ext, resume_file):
     assert st['serviceUrl'] == ext.service.base  # trailing slash trimmed
     assert st['autoCheck'] is False
     assert st['maxApplicants'] == 50
+    assert st['letterGreeting'] == 'Respected Hiring Manager,' and st['workMode'] == 'remote or hybrid'
 
     opts.click('#test')
     wait_for(lambda: 'Connected' in opts.locator('#status').inner_text(), msg='test connection')
@@ -365,7 +368,9 @@ def test_cover_letter_from_badge(ext):
     _btn(page, 'letter').click()
     wait_for(lambda: page.locator(LETTER).count() == 1, msg='letter shown')
     text = page.locator(LETTER).input_value()
-    assert text.startswith('Respected Hiring Manager,')
+    assert text.startswith('Dear Hiring Manager,')  # generic by default
+    assert 'open to' not in text  # no work arrangement unless set in options
+    assert 'I want to keep building reliable data services.' in text
     assert 'LETTER-MARKER-greenhouse' in text, 'the page text must be used for the letter'
     assert text.rstrip().endswith('Test')
     # profile prompt + letter prompt, after the one scoring call
@@ -392,6 +397,18 @@ def test_cover_letter_from_badge(ext):
     _btn(page, 'redoletter').click()
     wait_for(lambda: len(GEMINI.prompts) == 4, msg='rewrite calls once, profile reused')
     assert ext.storage()['clProfile']['profile']['fingerprint']
+
+
+def test_cover_letter_uses_letter_settings(ext):
+    ext.set_storage({'letterGreeting': 'Respected Hiring Manager', 'workMode': 'remote or hybrid'})
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+    page.locator(PILL).click()
+    _btn(page, 'letter').click()
+    wait_for(lambda: page.locator(LETTER).count() == 1, msg='letter shown')
+    text = page.locator(LETTER).input_value()
+    assert text.startswith('Respected Hiring Manager,')
+    assert 'I am open to remote or hybrid roles.' in text
 
 
 def test_no_cover_letter_button_for_low_scores(ext):

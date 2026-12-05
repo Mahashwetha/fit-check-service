@@ -95,15 +95,49 @@ def valid_profile(profile, resume_text: str) -> bool:
             and isinstance(profile.get("languages", []), list))
 
 
-def _close_para(company: str, profile: dict) -> str:
-    where = f"Currently based in {profile['location']}, I am" if profile.get('location') else "I am"
-    text = (f"{where} open to remote, hybrid, or on-site roles and am particularly motivated by "
-            f"opportunities where I can own services end-to-end and collaborate closely with "
-            f"cross-functional teams.")
+DEFAULT_GREETING = "Dear Hiring Manager,"
+MAX_PREF = 80
+
+
+def clean_pref(value: str) -> str:
+    """User letter preferences (greeting, work arrangement): one short line of plain text."""
+    return " ".join(str(value or "").split())[:MAX_PREF]
+
+
+def _greeting(greeting: str) -> str:
+    g = clean_pref(greeting).rstrip(",:;. ")
+    return f"{g}," if g else DEFAULT_GREETING
+
+
+def _motivation(parts: dict) -> str:
+    """Gemini's one-sentence motivation if it is short and free of stock phrases."""
+    m = " ".join(str(parts.get('motivation_sentence') or '').split())
+    low = m.lower()
+    if not m or len(m) > 300 or any(b in low for b in BANNED_OPENINGS):
+        return ""
+    return m if m.endswith(('.', '!')) else m + "."
+
+
+def _close_para(company: str, profile: dict, parts: dict | None = None, work_mode: str = '') -> str:
+    # Nothing here is specific to one person or field: location and languages come from the
+    # resume profile, the work arrangement from the user's own settings, the motivation from Gemini.
+    location, mode = profile.get('location'), clean_pref(work_mode).rstrip('.')
+    if location and mode:
+        sentences = [f"Currently based in {location}, I am open to {mode} roles."]
+    elif mode:
+        sentences = [f"I am open to {mode} roles."]
+    elif location:
+        sentences = [f"I am currently based in {location}."]
+    else:
+        sentences = []
+    motivation = _motivation(parts or {})
+    if motivation:
+        sentences.append(motivation)
     langs = [str(x) for x in profile.get('languages', [])][:5]
     if langs:
-        text += f" Languages: {', '.join(langs)}."
-    return text + f" I would welcome the chance to discuss how my background aligns with {company}'s engineering goals."
+        sentences.append(f"Languages: {', '.join(langs)}.")
+    sentences.append(f"I would welcome the chance to discuss how my background fits {company}'s goals.")
+    return " ".join(sentences)
 
 COVER_PROMPT = """You are a cover letter writer. Write a tailored cover letter opening and body for this candidate.
 
@@ -124,6 +158,7 @@ Reply ONLY with a JSON object with these keys (no markdown, no extra text):
   "company_value_prop": "<what the company/platform does — plain noun phrase, max 12 words>",
   "role_hook": "<what this role builds/delivers — starts with an -ing verb, max 15 words>",
   "matched_para": "<full paragraph (3-5 sentences) written in first person (I, my, me) highlighting the candidate's existing skills/experience that directly match this JD — name specific tech/tools/experience from the resume that also appear in the JD; be concrete not vague>",
+  "motivation_sentence": "<one sentence in first person about the kind of work the candidate wants to do next, grounded in both the resume and this JD; no clichés, no company name>",
   "gap_para": "<full paragraph (2-4 sentences) written in first person (I, my, me) briefly bridging the most important gaps between the resume and the JD — be honest but positive; mention any genuine adjacent skills; don't list all gaps, pick the 1-2 most important>"
 }}
 
@@ -150,12 +185,13 @@ def _opening(role: str, company: str, parts: dict) -> str:
             f"Here is the experience I would bring to the {role} role.")
 
 
-def _assemble(candidate_name: str, role: str, company: str, parts: dict, profile: dict) -> str:
-    paragraphs = ["Respected Hiring Manager,", "", _opening(role, company, parts), "",
+def _assemble(candidate_name: str, role: str, company: str, parts: dict, profile: dict,
+              greeting: str = '', work_mode: str = '') -> str:
+    paragraphs = [_greeting(greeting), "", _opening(role, company, parts), "",
                   parts.get('matched_para', ''), "", parts.get('gap_para', ''), ""]
     if profile.get('projects_para'):
         paragraphs += [profile['projects_para'], ""]
-    paragraphs += [_close_para(company, profile), "",
+    paragraphs += [_close_para(company, profile, parts, work_mode), "",
                    "Thank you for considering my application. I look forward to the possibility of speaking with you.",
                    ""]
     links = [f"My portfolio: {profile['portfolio']}" if profile.get('portfolio') else "",
@@ -169,7 +205,8 @@ def _assemble(candidate_name: str, role: str, company: str, parts: dict, profile
 
 
 def generate_cover_letter(url: str, title: str, company: str, resume_text: str, api_key: str = '',
-                          profile: dict | None = None, jd_text: str = '') -> tuple[str, dict]:
+                          profile: dict | None = None, jd_text: str = '', greeting: str = '',
+                          work_mode: str = '') -> tuple[str, dict]:
     """Return (cover letter text, profile to cache in the browser). The job description comes
     from jd_text when the client already read it from the page (browser extension), else from url."""
     jd_text = clean_jd_text(jd_text)
@@ -196,4 +233,4 @@ def generate_cover_letter(url: str, title: str, company: str, resume_text: str, 
     if not valid_profile(profile, resume_text):
         profile = build_profile(resume_text, api_key=api_key)
     profile = {**profile, **_links(resume_text)}  # cheap regex; keeps older cached profiles current
-    return _assemble(candidate_name, role, company_name, parts, profile), profile
+    return _assemble(candidate_name, role, company_name, parts, profile, greeting, work_mode), profile
