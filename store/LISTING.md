@@ -21,7 +21,7 @@ See how well your resume fits a job the moment you open the posting: score, matc
 
 Fit-Check scores your resume against the job you are looking at, right on the page.
 
-Open a job posting on a popular job board or company careers page, and a small badge shows your fit score (0-100) and a verdict. Click it to see:
+Works automatically on 8 popular job boards and applicant tracking systems (full list on the homepage), and on any other job page with one click. Open a job posting and a small badge shows your fit score (0-100) and a verdict. Click it to see:
 
 • Skills you match, with the evidence from your resume
 • Partial matches and missing skills
@@ -39,13 +39,20 @@ Free to use: 3 checks a day on the shared service. Add your own free Gemini API 
 
 Open source: github.com/Mahashwetha/fit-check-service
 
-**Category:** Productivity (or Tools)
+**Category:** Productivity > Tools
+
+**Additional fields:**
+- Official URL: empty (needs Search Console verification)
+- Homepage URL: https://github.com/Mahashwetha/fit-check-service/blob/master/extension/README.md (has the supported-sites table)
+- Support URL: https://github.com/Mahashwetha/fit-check-service/issues
+- Mature content: off
+- Item support (store Support tab): off
 **Language:** English
 
 **Graphic assets:**
 - Icon 128x128: `extension/icons/icon128.png`
-- Screenshots, 1280x800 or 640x400, at least 1: crop/resize `screenshots/fitcheck_good.png`; ideally add one of the badge expanded on a real LinkedIn or WTTJ posting
-- Small promo tile 440x280: optional
+- Screenshot 1280x800: `dist/screenshot_1280x800.jpg` (padded from `screenshots/fitcheck_good.png`; the original 892x815 is rejected). Better later: the badge on real job pages, one per site
+- Small promo tile 440x280: `dist/promo_440x280.png`
 
 ## Privacy practices tab
 
