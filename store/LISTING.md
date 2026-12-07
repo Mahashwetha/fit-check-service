@@ -35,6 +35,7 @@ How it works
 • The job text and your resume are scored with Google Gemini.
 • Results are cached per job, so revisiting a job costs nothing.
 • Jobs with lots of applicants are skipped automatically (you can still check them), to save your checks.
+
 Free to use: 3 checks a day on the shared service. Add your own free Gemini API key in options (aistudio.google.com/apikey) for unlimited checks.
 
 Open source: github.com/Mahashwetha/fit-check-service
@@ -47,6 +48,7 @@ Open source: github.com/Mahashwetha/fit-check-service
 - Support URL: https://github.com/Mahashwetha/fit-check-service/issues
 - Mature content: off
 - Item support (store Support tab): off
+
 **Language:** English
 
 **Graphic assets:**
