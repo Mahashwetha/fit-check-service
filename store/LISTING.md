@@ -17,11 +17,11 @@ Compress-Archive -Path extension\* -DestinationPath fit-check-extension.zip -For
 **Summary (max 132 chars):**
 See how well your resume fits a job the moment you open the posting: score, matched and missing skills, language check.
 
-**Description:**
+**Description:** (don't list job-site brand names here: Google rejected the first submission for "keyword spam", 2026-12-07)
 
 Fit-Check scores your resume against the job you are looking at, right on the page.
 
-Open a job posting on LinkedIn, Welcome to the Jungle, Indeed, Greenhouse, Lever, Ashby, Workable or SmartRecruiters, and a small badge shows your fit score (0-100) and a verdict. Click it to see:
+Open a job posting on a popular job board or company careers page, and a small badge shows your fit score (0-100) and a verdict. Click it to see:
 
 • Skills you match, with the evidence from your resume
 • Partial matches and missing skills
@@ -34,8 +34,7 @@ How it works
 • Upload your resume once (PDF or DOCX). It stays in your browser.
 • The job text and your resume are scored with Google Gemini.
 • Results are cached per job, so revisiting a job costs nothing.
-• LinkedIn jobs with lots of applicants are skipped automatically (you can still check them), to save your checks.
-
+• Jobs with lots of applicants are skipped automatically (you can still check them), to save your checks.
 Free to use: 3 checks a day on the shared service. Add your own free Gemini API key in options (aistudio.google.com/apikey) for unlimited checks.
 
 Open source: github.com/Mahashwetha/fit-check-service
