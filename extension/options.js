@@ -25,12 +25,10 @@ function toBase64(buf) {
 }
 
 async function load() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta', 'myLanguages', 'maxApplicants', 'letterGreeting', 'workMode']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'autoCheck', 'resumeMeta', 'myLanguages', 'maxApplicants']);
   $('serviceUrl').value = s.serviceUrl || DEFAULT_SERVICE;
   $('apiKey').value = s.apiKey || '';
   $('myLanguages').value = s.myLanguages || '';
-  $('letterGreeting').value = s.letterGreeting || '';
-  $('workMode').value = s.workMode || '';
   $('autoCheck').checked = s.autoCheck !== false;
   $('maxApplicants').value = Number.isInteger(s.maxApplicants) ? s.maxApplicants : 25;
   showResume(s.resumeMeta);
@@ -61,8 +59,6 @@ $('save').addEventListener('click', async () => {
     myLanguages: $('myLanguages').value.trim().slice(0, 300),
     autoCheck: $('autoCheck').checked,
     maxApplicants,
-    letterGreeting: $('letterGreeting').value.trim().slice(0, 80),
-    workMode: $('workMode').value.trim().slice(0, 80),
   });
   $('maxApplicants').value = maxApplicants;
   $('serviceUrl').value = url;
@@ -77,7 +73,9 @@ $('test').addEventListener('click', async () => {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const c = await r.json();
     status(c.key_configured
-      ? 'Connected. The service has its own Gemini key, free daily checks apply.'
+      ? (url === DEFAULT_SERVICE
+        ? 'Connected. Without your own key you get 3 free checks a day.'
+        : 'Connected. The service has its own Gemini key.')
       : 'Connected. The service has no Gemini key, so add your own above.');
   } catch (e) {
     status('Could not reach the service: ' + e.message, false);
@@ -85,8 +83,8 @@ $('test').addEventListener('click', async () => {
 });
 
 $('clear').addEventListener('click', async () => {
-  await chrome.storage.local.remove(['cache', 'lastStatus', 'letters']);
-  status('Cached results and cover letters cleared.');
+  await chrome.storage.local.remove(['cache', 'lastStatus']);
+  status('Cached results cleared.');
 });
 
 load();

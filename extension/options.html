@@ -47,20 +47,11 @@
 
     <label for="apiKey">Gemini API key (optional)</label>
     <input type="password" id="apiKey" placeholder="Leave empty to use the free daily checks" autocomplete="off">
-    <p class="hint">Without a key you get the service's free checks per day. With your own key there is no daily cap. Get one at aistudio.google.com/apikey.</p>
+    <p class="hint">Without a key you get 3 free checks a day on the shared service. With your own free key there is no daily cap: get one in a minute at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays in this browser and is sent only with your checks.</p>
 
     <label for="serviceUrl">Service URL</label>
     <input type="url" id="serviceUrl" placeholder="https://fit-check-service.onrender.com">
     <p class="hint">Change only if you run your own copy (for example http://localhost:8010).</p>
-  </fieldset>
-
-  <fieldset>
-    <legend>Cover letter</legend>
-    <label for="letterGreeting">Greeting</label>
-    <input type="text" id="letterGreeting" placeholder="Dear Hiring Manager," maxlength="80" autocomplete="off">
-    <label for="workMode">Work arrangement you are open to (optional)</label>
-    <input type="text" id="workMode" placeholder="e.g. remote, hybrid or on-site" maxlength="80" autocomplete="off">
-    <p class="hint">Used in the closing paragraph ("I am open to ... roles"). Leave empty to leave it out. The rest of the letter comes from your resume and the job description.</p>
   </fieldset>
 
   <div class="row">

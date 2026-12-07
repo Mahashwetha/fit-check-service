@@ -1,10 +1,12 @@
 // Fit-Check service worker: talks to the fit-check service, caches results per job.
 const DEFAULT_SERVICE = 'https://fit-check-service.onrender.com';
 const CACHE_MAX = 300;
-const LETTERS_MAX = 50;
 const HEALTH_FAST_MS = 4000;      // an awake Render instance answers well within this
 const HEALTH_COLD_MS = 120000;    // Render free tier cold start is usually 30-50s
 const CHECK_TIMEOUT_MS = 120000;
+// Free checks per day on the hosted service's shared Gemini key. Past this, people
+// add their own free key in options, so one heavy user cannot use up everyone's quota.
+const FREE_CHECKS_PER_DAY = 3;
 
 const inflight = new Map(); // cacheKey -> Promise
 
@@ -25,13 +27,11 @@ function keepAlive(on) {
 }
 
 async function settings() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants', 'letterGreeting', 'workMode']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants']);
   return {
     serviceUrl: (s.serviceUrl || DEFAULT_SERVICE).replace(/\/+$/, ''),
     apiKey: s.apiKey || '',
     myLanguages: (s.myLanguages || '').trim(),
-    letterGreeting: (s.letterGreeting || '').trim(),
-    workMode: (s.workMode || '').trim(),
     resume: s.resume || null,
     resumeMeta: s.resumeMeta || null,
     autoCheck: s.autoCheck !== false,
@@ -101,12 +101,38 @@ class CheckError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+// ── Shared free checks (hosted service, no own key) ─────────────────────────
+// Only the hosted service is capped: a self-hosted copy uses its owner's key.
+function usesSharedKey(s) {
+  return !s.apiKey && s.serviceUrl === DEFAULT_SERVICE;
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function freeUsedToday() {
+  const { freeUse } = await chrome.storage.local.get('freeUse');
+  return freeUse && freeUse.date === today() ? freeUse.count : 0;
+}
+
+async function countFreeCheck() {
+  const count = (await freeUsedToday()) + 1;
+  await chrome.storage.local.set({ freeUse: { date: today(), count } });
+  return Math.max(0, FREE_CHECKS_PER_DAY - count);
+}
+
+const QUOTA_MSG = `You have used your ${FREE_CHECKS_PER_DAY} free checks today. Add your own free Gemini API key in the extension options (aistudio.google.com/apikey) to keep checking. Cached results still show.`;
+
 async function runCheck(job, s, onWarming) {
   if (!s.resume || !s.resume.data) {
     throw new CheckError('no_resume', 'No resume set. Upload your resume in the extension options.');
   }
   if (!job.text || job.text.length < 100) {
     throw new CheckError('no_jd', 'No job description found on this page.');
+  }
+  if (usesSharedKey(s) && (await freeUsedToday()) >= FREE_CHECKS_PER_DAY) {
+    throw new CheckError('quota', QUOTA_MSG);
   }
   try {
     await warmUp(s.serviceUrl, onWarming);
@@ -138,12 +164,17 @@ async function runCheck(job, s, onWarming) {
   let body = null;
   try { body = await resp.json(); } catch (e) { /* not JSON */ }
   if (resp.status === 429) {
-    throw new CheckError('quota', 'Free daily limit reached. Add your own Gemini API key in the extension options to keep checking today.');
+    throw new CheckError('quota', usesSharedKey(s) ? QUOTA_MSG
+      : 'Free daily limit reached. Add your own Gemini API key in the extension options to keep checking today.');
   }
   if (!resp.ok) {
     const detail = body && body.detail ? String(body.detail) : 'HTTP ' + resp.status;
     const code = /rate limit/i.test(detail) ? 'quota' : 'server';
     throw new CheckError(code, detail);
+  }
+  if (usesSharedKey(s) && body) {
+    const left = await countFreeCheck();
+    body.free_remaining = typeof body.free_remaining === 'number' ? Math.min(body.free_remaining, left) : left;
   }
   return body;
 }
@@ -198,72 +229,7 @@ async function handleCheck(job, force, tabId) {
   }
 }
 
-// ── Cover letter (on demand, from the badge) ─────────────────────────────────
-// Letters are kept per job + resume, so reopening the panel does not regenerate.
-// The service returns a small per-resume profile (projects, links); it is sent back
-// on later requests so it is not rebuilt each time, like the web app does.
-
-async function generateLetter(job, force) {
-  const s = await settings();
-  const lkey = cacheKeyFor(job, s) + '|' + s.letterGreeting + '|' + s.workMode;
-  const store = await chrome.storage.local.get(['letters', 'clProfile']);
-  const letters = store.letters || {};
-  if (!force && letters[lkey]) return { text: letters[lkey].text, cached: true };
-  if (!s.resume || !s.resume.data) {
-    throw new CheckError('no_resume', 'No resume set. Upload your resume in the extension options.');
-  }
-  try {
-    await warmUp(s.serviceUrl, () => {});
-  } catch (e) {
-    throw new CheckError('offline', 'Could not reach the fit-check service. Try again in a minute.');
-  }
-  const fd = new FormData();
-  fd.append('resume', b64ToBlob(s.resume.data, s.resume.type), s.resume.name || 'resume.pdf');
-  fd.append('jd_text', job.text || '');
-  fd.append('url', job.url || '');
-  fd.append('title', job.title || '');
-  fd.append('company', job.company || '');
-  fd.append('api_key', s.apiKey || '');
-  fd.append('greeting', s.letterGreeting);
-  fd.append('work_mode', s.workMode);
-  const prof = store.clProfile;
-  if (prof && s.resumeMeta && prof.savedAt === s.resumeMeta.savedAt) fd.append('profile', JSON.stringify(prof.profile));
-
-  let resp;
-  try {
-    resp = await fetchWithTimeout(s.serviceUrl + '/cover-letter', { method: 'POST', body: fd }, CHECK_TIMEOUT_MS);
-  } catch (e) {
-    throw new CheckError('offline', e.name === 'AbortError'
-      ? 'Writing the letter took too long. Try again.'
-      : 'Could not reach the fit-check service.');
-  }
-  let body = null;
-  try { body = await resp.json(); } catch (e) { /* not JSON */ }
-  if (!resp.ok || !body || !body.text) {
-    const detail = body && body.detail ? String(body.detail) : 'HTTP ' + resp.status;
-    throw new CheckError(/rate limit/i.test(detail) ? 'quota' : 'server', detail);
-  }
-  letters[lkey] = { text: body.text, at: Date.now() };
-  const keys = Object.keys(letters);
-  if (keys.length > LETTERS_MAX) {
-    keys.sort((a, b) => letters[a].at - letters[b].at);
-    for (const k of keys.slice(0, keys.length - LETTERS_MAX)) delete letters[k];
-  }
-  const save = { letters };
-  if (body.profile && s.resumeMeta) save.clProfile = { savedAt: s.resumeMeta.savedAt, profile: body.profile };
-  await chrome.storage.local.set(save);
-  return { text: body.text, cached: false };
-}
-
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg.type === 'coverLetter') {
-    keepAlive(true);
-    generateLetter(msg.job, !!msg.force)
-      .then((r) => sendResponse({ ok: true, ...r }))
-      .catch((e) => sendResponse({ ok: false, code: e.code || 'server', message: e.message }))
-      .finally(() => keepAlive(false));
-    return true;
-  }
   if (msg.type === 'check') {
     handleCheck(msg.job, !!msg.force, sender.tab ? sender.tab.id : null);
     sendResponse({ accepted: true });

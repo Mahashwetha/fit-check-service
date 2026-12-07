@@ -13,9 +13,7 @@
   "background": { "service_worker": "background.js" },
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
-    "https://fit-check-service.onrender.com/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
+    "https://fit-check-service.onrender.com/*"
   ],
   "content_scripts": [
     {
