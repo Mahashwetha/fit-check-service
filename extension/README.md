@@ -4,6 +4,12 @@ Shows how well your resume fits a job as soon as you open the posting. It works 
 
 The extension reads the job description from the page you are looking at and sends it with your resume to the fit-check service (`POST /fit-check` with `jd_text`). Because it reads the rendered page, it also works on LinkedIn and other JavaScript pages that the service cannot scrape from a URL.
 
+## Demo
+
+[![Auto Fit-Check demo: the badge scores a job posting, opens the details, switches to French](../docs/autofitcheck-demo-poster.jpg)](../docs/autofitcheck-demo.mp4)
+
+[Watch the 40-second demo](../docs/autofitcheck-demo.mp4): a job page loads, the purple badge checks it, the details open, one click switches to French (same score), and a French posting gets French results on its own. Sample job and resume.
+
 ## Install
 
 **From the Chrome Web Store:** [Auto Fit-Check](https://chromewebstore.google.com/detail/fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo) → **Add to Chrome** (Chrome, Edge, Brave, Comet).
