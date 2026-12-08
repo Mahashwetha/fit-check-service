@@ -462,6 +462,21 @@ def test_switch_language_from_badge(ext):
     assert len(GEMINI.prompts) == 2, 'the French result was cached'
 
 
+def test_switch_when_gemini_busy_shows_untranslated_at_once(ext, monkeypatch):
+    import scorer
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    def busy(*a, **k):
+        raise RuntimeError('Gemini is temporarily overloaded - please try again in a few seconds.')
+    monkeypatch.setattr(scorer, '_call_gemini', busy)
+    page.locator(PILL).click()
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English, translation fails
+    wait_pill(page, r'71\s+Good')  # no 15 s retry wait, same score
+    panel = page.locator(PANEL).inner_text()
+    assert 'not translated yet' in panel and 'matched' in panel.lower()
+    assert not any(k.endswith('|en') for k in ext.storage().get('cache', {})), 'untranslated copy not cached'
+
+
 def test_recheck_then_switch_translates_new_result(ext):
     page = ext.page(FR_JOB)
     wait_pill(page, r'71\s+Bon')

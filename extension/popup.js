@@ -56,7 +56,7 @@ function show(status, labelKey) {
   out.hidden = false;
   const title = esc((status.result && status.result.title) || status.title || T('this_job'));
   const company = esc((status.result && status.result.company) || status.company || '');
-  if (status.state === 'loading' || status.phase === 'loading') {
+  if (['loading', 'translating'].includes(status.state || status.phase)) {
     out.innerHTML = `<div class="t">${title}</div><div class="sub">${company}</div><div class="note">${esc(T('checking'))}</div>`;
     return;
   }

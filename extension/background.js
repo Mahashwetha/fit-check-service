@@ -289,14 +289,20 @@ async function handleCheck(job, force, tabId) {
   // a result in the other language (not on Re-check): translate it rather than score again
   const other = force ? null : (await getCache())[otherLangKey(job, s)];
   const p = other
-    ? withBusyRetry(() => runTranslate(job, s, other.result, onWarming), onRetry)
+    // Gemini busy or offline: show the result at once with its text untranslated (not cached,
+    // so the next switch tries again) rather than wait on a retry like a new check
+    ? runTranslate(job, s, other.result, onWarming).catch(() => ({ ...other.result, untranslated: true }))
     : runCheckWithRetry(job, s, onWarming, onRetry);
+  if (other) {
+    send(tabId, { type: 'status', key: job.key, state: 'translating' });
+    setLast({ ...meta, state: 'translating' });
+  }
   inflight.set(ckey, p);
   keepAlive(true);
   try {
     const result = await p;
     const at = Date.now();
-    await putCache(ckey, { result, at, url: job.url });
+    if (!result.untranslated) await putCache(ckey, { result, at, url: job.url });
     // a new score makes the other language's copy stale: the next switch translates this one
     if (!other) await dropCache(otherLangKey(job, s));
     send(tabId, { type: 'result', key: job.key, result, cached: false, checkedAt: at });

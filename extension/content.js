@@ -103,19 +103,20 @@
   // details below it get most of the screen
   const PILL_TOP = 'calc(50% - 25px)';
   const OPEN_TOP = '72px';
+  const BUSY = ['loading', 'warming', 'retrying', 'translating'];  // spinner phases
 
   function render() {
     if (state.key && state.key === dismissedKey) { hide(); return; }
     if (state.phase === 'idle') { hide(); return; }
     mount();
-    host.style.top = expanded && state.phase !== 'loading' && state.phase !== 'warming' && state.phase !== 'retrying'
+    host.style.top = expanded && !BUSY.includes(state.phase)
       ? OPEN_TOP : PILL_TOP;
     const close = `<span class="x" title="${esc(T('hide'))}" data-act="close">&times;</span>`;
     // language switch: first thing in the panel, right under the pill
     const langBtn = `<div class="langrow"><button class="btn lang" data-act="lang" title="${esc(T('switch_lang_title'))}">${esc(T('switch_lang'))}</button></div>`;
     pill.classList.remove('warn');
-    if (state.phase === 'loading' || state.phase === 'warming' || state.phase === 'retrying') {
-      const label = T(state.phase === 'warming' ? 'warming' : state.phase === 'retrying' ? 'retrying' : 'checking');
+    if (BUSY.includes(state.phase)) {
+      const label = T(state.phase === 'loading' ? 'checking' : state.phase);
       pill.innerHTML = `<div class="spin"></div><span class="label">${label}</span>${close}`;
       panel.hidden = true;
       return;
@@ -156,6 +157,7 @@
     const title = r.title || state.title;
     const company = r.company || state.company;
     const notes = [];
+    if (r.untranslated) notes.push(T('untranslated'));
     if (state.cached) notes.push(T('cached'));
     if (typeof r.free_remaining === 'number') notes.push(T('free_left', { n: r.free_remaining }));
     panel.innerHTML = `${langBtn}
