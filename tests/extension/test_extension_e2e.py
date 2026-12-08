@@ -452,11 +452,28 @@ def test_switch_language_from_badge(ext):
     page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English
     wait_pill(page, r'71\s+Good')
     assert ext.storage()['uiLang'] == 'en'
-    assert len(GEMINI.prompts) == 2 and FR_RULE not in GEMINI.prompts[-1]
-    assert 'matched' in page.locator(PANEL).inner_text().lower()  # panel stays open, now in English
+    # translated, not scored again: same score and skills, only the text changes
+    assert len(GEMINI.prompts) == 2 and GEMINI.prompts[-1].startswith('Translate every value') and 'into English' in GEMINI.prompts[-1]
+    panel = page.locator(PANEL).inner_text()
+    assert 'matched' in panel.lower()  # panel stays open, now in English
+    assert '[EN] Apply with a cover note.' in panel and 'Python' in panel
     page.locator('#fit-check-badge-host [data-act="lang"]').click()   # back to French: cached
     wait_pill(page, r'71\s+Bon')
     assert len(GEMINI.prompts) == 2, 'the French result was cached'
+
+
+def test_recheck_then_switch_translates_new_result(ext):
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    page.locator(PILL).click()
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English (translation)
+    wait_pill(page, r'71\s+Good')
+    page.locator('#fit-check-badge-host [data-act="recheck"]').click()  # new English score
+    wait_for(lambda: len(GEMINI.prompts) == 3, msg='re-check scored again')
+    wait_pill(page, r'71\s+Good')
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> French: old copy dropped
+    wait_pill(page, r'71\s+Bon')
+    assert len(GEMINI.prompts) == 4 and GEMINI.prompts[-1].startswith('Translate every value') and 'into French' in GEMINI.prompts[-1]
 
 
 def test_french_error_messages(ext, monkeypatch):

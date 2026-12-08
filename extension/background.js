@@ -68,6 +68,13 @@ async function putCache(key, entry) {
   await chrome.storage.local.set({ cache });
 }
 
+async function dropCache(key) {
+  const cache = await getCache();
+  if (!(key in cache)) return;
+  delete cache[key];
+  await chrome.storage.local.set({ cache });
+}
+
 function send(tabId, msg) {
   if (tabId == null) return;
   chrome.tabs.sendMessage(tabId, msg).catch(() => { /* tab closed or navigated */ });
@@ -193,16 +200,55 @@ async function runCheck(job, s, onWarming) {
   return body;
 }
 
-async function runCheckWithRetry(job, s, onWarming, onRetry) {
+// Language switch: translate the result already shown instead of scoring again,
+// so score, skills and language levels stay the same in both languages.
+async function runTranslate(job, s, source, onWarming) {
   try {
-    return await runCheck(job, s, onWarming);
+    await warmUp(s.serviceUrl, onWarming);
+  } catch (e) {
+    throw new CheckError('offline', 'Could not reach the fit-check service.');
+  }
+  let resp;
+  try {
+    resp = await fetchWithTimeout(s.serviceUrl + '/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ result: source, output_lang: resultLang(job), api_key: s.apiKey || '' }),
+    }, CHECK_TIMEOUT_MS);
+  } catch (e) {
+    throw new CheckError('offline', 'Could not reach the fit-check service.');
+  }
+  let body = null;
+  try { body = await resp.json(); } catch (e) { /* not JSON */ }
+  if (resp.status === 429) {
+    throw new CheckError('quota', 'Free daily limit reached. Add your own Gemini API key in the extension options to keep checking today.', 'm_quota_server');
+  }
+  if (!resp.ok) {
+    const detail = body && body.detail ? String(body.detail) : 'HTTP ' + resp.status;
+    if (/overloaded|rate limit/i.test(detail)) throw new CheckError('busy', BUSY_MSG, 'm_busy');
+    throw new CheckError('server', detail);
+  }
+  return body;
+}
+
+async function withBusyRetry(fn, onRetry) {
+  try {
+    return await fn();
   } catch (e) {
     if (e.code !== 'busy') throw e;
     onRetry();
     const { busyRetryMs } = await chrome.storage.local.get('busyRetryMs'); // tests shorten the wait
     await new Promise((r) => setTimeout(r, Number.isInteger(busyRetryMs) ? busyRetryMs : BUSY_RETRY_MS));
-    return runCheck(job, s, onWarming);
+    return fn();
   }
+}
+
+function runCheckWithRetry(job, s, onWarming, onRetry) {
+  return withBusyRetry(() => runCheck(job, s, onWarming), onRetry);
+}
+
+function otherLangKey(job, s) {
+  return cacheKeyFor({ key: job.key, lang: resultLang(job) === 'fr' ? 'en' : 'fr' }, s);
 }
 
 async function handleCheck(job, force, tabId) {
@@ -240,13 +286,19 @@ async function handleCheck(job, force, tabId) {
     send(tabId, { type: 'status', key: job.key, state: 'retrying' });
     setLast({ ...meta, state: 'retrying' });
   };
-  const p = runCheckWithRetry(job, s, onWarming, onRetry);
+  // a result in the other language (not on Re-check): translate it rather than score again
+  const other = force ? null : (await getCache())[otherLangKey(job, s)];
+  const p = other
+    ? withBusyRetry(() => runTranslate(job, s, other.result, onWarming), onRetry)
+    : runCheckWithRetry(job, s, onWarming, onRetry);
   inflight.set(ckey, p);
   keepAlive(true);
   try {
     const result = await p;
     const at = Date.now();
     await putCache(ckey, { result, at, url: job.url });
+    // a new score makes the other language's copy stale: the next switch translates this one
+    if (!other) await dropCache(otherLangKey(job, s));
     send(tabId, { type: 'result', key: job.key, result, cached: false, checkedAt: at });
     await setLast({ ...meta, state: 'done', result, cached: false, checkedAt: at });
   } catch (e) {

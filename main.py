@@ -21,7 +21,7 @@ from typing import List
 
 from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
-from scorer import score_fit, score_fit_batch_urls
+from scorer import score_fit, score_fit_batch_urls, translate_result
 
 app = FastAPI(title='Fit-Check Service', version='1.8')
 
@@ -874,6 +874,27 @@ async def fit_check_batch(
 
 
 # ── JSON endpoint (no file upload — resume as text) ───────────────────────────
+
+class TranslateJSON(BaseModel):
+    result: dict
+    output_lang: str = 'en'
+    api_key: str = ''
+
+
+@app.post('/translate')
+def translate(request: Request, body: TranslateJSON):
+    """Language switch in the extension: the same result, text in another language (no re-scoring).
+    Not counted as a check, but refused once the shared key's daily quota is used up."""
+    if not body.api_key and not _check_quota(_get_ip(request)):
+        raise HTTPException(status_code=429, detail='daily_limit_reached')
+    try:
+        out = translate_result(body.result, 'fr' if body.output_lang == 'fr' else 'en', api_key=body.api_key)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f'Translation failed: {e}')
+    return JSONResponse(content=out)
+
 
 class FitCheckJSON(BaseModel):
     url: str

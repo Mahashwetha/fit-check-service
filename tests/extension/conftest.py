@@ -59,6 +59,10 @@ def fake_gemini(prompt, api_key='', temperature=0.2):
     with GEMINI.lock:
         GEMINI.prompts.append(prompt)
     marker = (re.findall(r'MARKER-[\w-]+', prompt) or [''])[0]
+    if prompt.startswith('Translate every value'):  # language switch: tag each text with the target
+        tag = '[FR] ' if 'into French' in prompt else '[EN] '
+        texts = json.loads(prompt[prompt.index('{'):])
+        return json.dumps({k: tag + v for k, v in texts.items()})
     if prompt.startswith('Extract facts'):  # cover letter: per-resume profile
         return json.dumps({'location': '', 'languages': [], 'project_names': [], 'projects_para': ''})
     if prompt.startswith('You are a cover letter writer'):

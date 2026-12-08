@@ -647,6 +647,49 @@ def apply_language_check(result: dict, description: str, resume_text: str, my_la
         result['language_capped'] = True
 
 
+# ── Translate a result (language switch in the extension) ────────────────────
+# Switching language must not re-score: a second Gemini run gives another score,
+# other skills and another language level. Only the free-text values are
+# translated; score, verdict, skill names and language data are kept as they are.
+
+_TEXT_FIELDS = {'matched': 'evidence', 'missing': 'required', 'partial': 'note', 'extra': ('evidence', 'note')}
+_TOP_TEXT = ('recommendation', 'company_blurb', 'role_blurb', 'language')
+
+
+def _text_slots(result: dict) -> list:
+    """(container, key) pairs of every free-text value in a result."""
+    slots = [(result, k) for k in _TOP_TEXT if isinstance(result.get(k), str) and result[k].strip()]
+    for lst, keys in _TEXT_FIELDS.items():
+        for item in result.get(lst) or []:
+            if not isinstance(item, dict):
+                continue
+            for k in (keys if isinstance(keys, tuple) else (keys,)):
+                if isinstance(item.get(k), str) and item[k].strip():
+                    slots.append((item, k))
+    return slots
+
+
+def translate_result(result: dict, output_lang: str = 'en', api_key: str = '') -> dict:
+    """Same result with its free-text values written in output_lang ('en' or 'fr')."""
+    out = json.loads(json.dumps(result))  # deep copy
+    slots = _text_slots(out)
+    if not slots:
+        return out
+    target = 'French' if output_lang == 'fr' else 'English'
+    texts = {str(i): c[k] for i, (c, k) in enumerate(slots)}
+    prompt = (f"Translate every value of this JSON object into {target}. Keep the keys. Keep technology, "
+              "product and company names as they are. Short, natural wording, same meaning. A value already "
+              f"in {target} stays as it is. Reply ONLY with the JSON object, no markdown." + chr(10) * 2
+              + json.dumps(texts, ensure_ascii=False))
+    raw = _call_gemini(prompt, api_key=api_key, temperature=0)
+    done = json.loads(_extract_json(raw, kind='object'))
+    for i, (c, k) in enumerate(slots):
+        v = done.get(str(i))
+        if isinstance(v, str) and v.strip():
+            c[k] = v
+    return out
+
+
 def score_fit_batch_urls(urls: list[str], resume_text: str, api_key: str = '') -> list[dict]:
     """Fetch descriptions for multiple URLs and score all in ONE Gemini call.
 
