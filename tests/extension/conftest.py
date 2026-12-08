@@ -55,7 +55,7 @@ SCORES = {'MARKER-li-222': (84, 'Strong'), 'MARKER-fr-required': (78, 'Good')}
 LANGS = {'MARKER-fr-required': [{'language': 'French', 'level': 'mandatory'}]}
 
 
-def fake_gemini(prompt, api_key='', temperature=0.2):
+def fake_gemini(prompt, api_key='', temperature=0.2, attempts=3):
     with GEMINI.lock:
         GEMINI.prompts.append(prompt)
     marker = (re.findall(r'MARKER-[\w-]+', prompt) or [''])[0]

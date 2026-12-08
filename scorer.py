@@ -84,7 +84,7 @@ def _extract_json(raw: str, kind: str = 'object') -> str:
 
 # ── Gemini call ───────────────────────────────────────────────────────────────
 
-def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2) -> str:
+def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2, attempts: int = 3) -> str:
     api_key = api_key or os.environ.get('GEMINI_API_KEY', '')
     if not api_key:
         raise RuntimeError('No Gemini API key provided. Enter your key in the form or set GEMINI_API_KEY on the server.')
@@ -97,7 +97,7 @@ def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2) -> st
         },
     }
     last_exc = None
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
             # key in a header, never in the URL: request errors include the URL and can reach the browser
             resp = requests.post(
@@ -106,7 +106,7 @@ def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2) -> st
                 json=payload,
                 timeout=30,
             )
-            if resp.status_code in (500, 503) and attempt < 2:
+            if resp.status_code in (500, 503) and attempt < attempts - 1:
                 time.sleep(5 * (attempt + 1))  # 5s, 10s — retry only on server errors
                 continue
             if resp.status_code == 429:
@@ -681,7 +681,7 @@ def translate_result(result: dict, output_lang: str = 'en', api_key: str = '') -
               "product and company names as they are. Short, natural wording, same meaning. A value already "
               f"in {target} stays as it is. Reply ONLY with the JSON object, no markdown." + chr(10) * 2
               + json.dumps(texts, ensure_ascii=False))
-    raw = _call_gemini(prompt, api_key=api_key, temperature=0)
+    raw = _call_gemini(prompt, api_key=api_key, temperature=0, attempts=1)  # a switch must not hang
     done = json.loads(_extract_json(raw, kind='object'))
     for i, (c, k) in enumerate(slots):
         v = done.get(str(i))
