@@ -341,8 +341,13 @@ def score_fit(url: str, resume_text: str, title: str = '', company: str = '', ap
                  "Keep the JSON keys, the verdict value, the skill names (as written in the job description) and the "
                  "languages_required / languages_resume values in English exactly as specified above."
                  if output_lang == 'fr' else '')
+    # the example text steers the model's wording, so give it in the output language
+    rec_hint = ('<une phrase en français : postuler / postuler avec une lettre de motivation / passer>'
+                if output_lang == 'fr' else '<one sentence: apply / apply with cover note / skip>')
+    lang_head = ('IMPORTANT: write every free-text value in French (see the last rule).\n\n'
+                 if output_lang == 'fr' else '')
 
-    prompt = f"""You are a senior tech recruiter. Do a skill-by-skill fit analysis for this candidate.
+    prompt = f"""{lang_head}You are a senior tech recruiter. Do a skill-by-skill fit analysis for this candidate.
 
 CANDIDATE RESUME:
 {resume_text[:2500]}
@@ -369,7 +374,7 @@ Reply ONLY in this exact JSON format (no markdown, no extra text):
     {{"skill": "<skill name>", "note": "<what they have vs what's needed, max 10 words>"}},
     ...
   ],
-  "recommendation": "<one sentence: apply / apply with cover note / skip>",
+  "recommendation": "{rec_hint}",
   "company_blurb": "<1-2 sentences about what the company does, drawn from the JD; empty string if not enough info>",
   "role_blurb": "<1-2 sentences about what this specific role involves, drawn from the JD; empty string if no description>",
   "language": "<specific language requirement from JD e.g. 'French required', 'English required', 'French + English required'; empty string if nothing specific mentioned>",

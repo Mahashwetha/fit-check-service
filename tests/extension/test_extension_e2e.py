@@ -508,3 +508,29 @@ def test_apec_ignores_previous_offer_ld_json(ext):
     page = ext.page(APEC + '222222222W')
     wait_pill(page, r'71\s+Bon')
     assert 'Old Offer Co' not in GEMINI.prompts[-1]
+
+
+def test_french_prompt_asks_french_recommendation(ext):
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    prompt = GEMINI.prompts[-1]
+    assert prompt.startswith('IMPORTANT: write every free-text value in French')
+    assert 'lettre de motivation' in prompt and 'apply with cover note' not in prompt
+
+
+def test_panel_opens_below_pill_with_language_button_first(ext):
+    page = ext.page(EN_JOB)
+    wait_pill(page, r'71\s+Good')
+    page.locator(PILL).click()
+    pill_box = page.locator(PILL).bounding_box()
+    panel_box = page.locator(PANEL).bounding_box()
+    assert panel_box['y'] >= pill_box['y'] + pill_box['height'], 'panel must open below the pill'
+    assert pill_box['y'] < 120, 'an open badge moves up near the top'
+    page.locator(PILL).click()  # collapse: back to mid-height
+    assert page.locator(PILL).bounding_box()['y'] > 200
+    page.locator(PILL).click()
+    first = page.locator(f'{PANEL} > *').first
+    assert first.get_attribute('class') == 'langrow'
+    assert first.inner_text().strip() == 'Français'
+    if os.environ.get('FITCHECK_SHOT'):  # save a screenshot of the open badge for a visual check
+        page.screenshot(path=os.environ['FITCHECK_SHOT'])

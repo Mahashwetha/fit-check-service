@@ -31,7 +31,7 @@
   const host = document.createElement('div');
   host.id = 'fit-check-badge-host';
   // right edge: the pill stays at mid-height, the panel opens above it
-  host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 16px; bottom: calc(50% - 25px);';
+  host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 16px; top: calc(50% - 25px);';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
@@ -53,7 +53,7 @@
               border-radius: 50%; animation: s 0.8s linear infinite; }
       @keyframes s { to { transform: rotate(360deg); } }
       .warn { background: #92400e; } .warn:hover { background: #78350f; }
-      .panel { width: 360px; max-height: calc(50vh - 40px); overflow: auto; background: #fff; color: #111827;
+      .panel { width: 360px; max-height: calc(100vh - 150px); overflow: auto; background: #fff; color: #111827;
                border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.25); padding: 14px 16px; font-size: 13px;
                line-height: 1.45; border: 1px solid #e5e7eb; }
       .panel h3 { margin: 0 0 2px; font-size: 15px; }
@@ -71,11 +71,14 @@
       button.primary { background: #7c3aed; color: #fff; border-color: #7c3aed; }
       button.primary:hover { background: #6d28d9; border-color: #6d28d9; }
       .err { color: #92400e; }
+      .langrow { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+      button.btn.lang { border-color: #7c3aed; color: #7c3aed; font-weight: 600; padding: 3px 10px; }
+      button.btn.lang:hover { background: #f5f3ff; }
       .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
       .tag.no { background: #fee2e2; color: #b91c1c; } .tag.maybe { background: #fef3c7; color: #92400e; }
       .lang li.no { color: #b91c1c; } .lang li.maybe { color: #92400e; } .lang li.ok { color: #047857; }
     </style>
-    <div class="wrap"><div class="panel" hidden></div><div class="pill" role="button" tabindex="0"></div></div>`;
+    <div class="wrap"><div class="pill" role="button" tabindex="0"></div><div class="panel" hidden></div></div>`;
   const pill = root.querySelector('.pill');
   const panel = root.querySelector('.panel');
   let expanded = false;
@@ -96,12 +99,20 @@
     return `<div class="sec ${cls}"><b>${esc(label)}</b><ul>${items.map((i) => `<li>${fmt(i)}</li>`).join('')}</ul></div>`;
   }
 
+  // collapsed: the pill sits at mid-height on the right; open: it moves up so the
+  // details below it get most of the screen
+  const PILL_TOP = 'calc(50% - 25px)';
+  const OPEN_TOP = '72px';
+
   function render() {
     if (state.key && state.key === dismissedKey) { hide(); return; }
     if (state.phase === 'idle') { hide(); return; }
     mount();
+    host.style.top = expanded && state.phase !== 'loading' && state.phase !== 'warming' && state.phase !== 'retrying'
+      ? OPEN_TOP : PILL_TOP;
     const close = `<span class="x" title="${esc(T('hide'))}" data-act="close">&times;</span>`;
-    const langBtn = `<button class="btn" data-act="lang" title="${esc(T('switch_lang_title'))}">${esc(T('switch_lang'))}</button>`;
+    // language switch: first thing in the panel, right under the pill
+    const langBtn = `<div class="langrow"><button class="btn lang" data-act="lang" title="${esc(T('switch_lang_title'))}">${esc(T('switch_lang'))}</button></div>`;
     pill.classList.remove('warn');
     if (state.phase === 'loading' || state.phase === 'warming' || state.phase === 'retrying') {
       const label = T(state.phase === 'warming' ? 'warming' : state.phase === 'retrying' ? 'retrying' : 'checking');
@@ -114,11 +125,11 @@
       pill.innerHTML = `<div class="score">${esc(a.count > 999 ? '1k+' : a.count)}</div><span class="label">${esc(a.text || T('many_applicants'))}</span>${close}`;
       panel.hidden = !expanded;
       if (expanded) {
-        panel.innerHTML = `<h3>${esc(state.title || T('this_job'))}</h3>
+        panel.innerHTML = `${langBtn}<h3>${esc(state.title || T('this_job'))}</h3>
           <div class="sub">${esc(state.company)}</div>
           <div class="rec">${esc(T('skipped', { text: a.text, max: state.maxApplicants }))}</div>
           <div class="row"><button class="btn primary" data-act="checkanyway">${esc(T('check_anyway'))}</button>
-            <button class="btn" data-act="options">${esc(T('options'))}</button>${langBtn}</div>`;
+            <button class="btn" data-act="options">${esc(T('options'))}</button></div>`;
       }
       return;
     }
@@ -130,7 +141,7 @@
         const action = state.code === 'no_resume' || state.code === 'quota'
           ? `<button class="btn primary" data-act="options">${esc(T('open_options'))}</button>`
           : `<button class="btn primary" data-act="recheck">${esc(T('try_again'))}</button>`;
-        panel.innerHTML = `<h3>Fit-Check</h3><div class="err">${esc(errorText())}</div><div class="row">${action}${langBtn}</div>`;
+        panel.innerHTML = `${langBtn}<h3>Fit-Check</h3><div class="err">${esc(errorText())}</div><div class="row">${action}</div>`;
       }
       return;
     }
@@ -147,7 +158,7 @@
     const notes = [];
     if (state.cached) notes.push(T('cached'));
     if (typeof r.free_remaining === 'number') notes.push(T('free_left', { n: r.free_remaining }));
-    panel.innerHTML = `
+    panel.innerHTML = `${langBtn}
       <h3>${esc(title || T('this_job'))}</h3>
       <div class="sub">${esc(company)}${company ? ' · ' : ''}${esc(T('score'))} ${esc(r.score)} · ${esc(verdict ? T('v_' + verdict) : '')}</div>
       ${r.recommendation ? `<div class="rec">${esc(r.recommendation)}</div>` : ''}
@@ -158,7 +169,7 @@
       ${listHtml('e', T('extra'), r.extra, (i) => esc(i.skill))}
       ${r.company_blurb ? `<div class="sec"><b>${esc(T('company'))}</b>${esc(r.company_blurb)}</div>` : ''}
       ${r.role_blurb ? `<div class="sec"><b>${esc(T('role'))}</b>${esc(r.role_blurb)}</div>` : ''}
-      <div class="row"><button class="btn" data-act="recheck">${esc(T('recheck'))}</button>${langBtn}
+      <div class="row"><button class="btn" data-act="recheck">${esc(T('recheck'))}</button>
         <span class="note">${esc(notes.join(' '))}</span></div>`;
   }
 
