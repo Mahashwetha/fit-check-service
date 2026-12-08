@@ -122,5 +122,5 @@ Code source : github.com/Mahashwetha/fit-check-service
 
 ## Release notes
 
-- 0.2.0 (2026-12-08): French interface and results (auto by posting language, switch in the badge, setting in options); APEC (apec.fr) supported; "Gemini busy" shown and retried once instead of "Free daily limit reached".
+- 0.2.0 (2026-12-08): French interface and results (auto by posting language, switch in the badge that translates the result without re-scoring, setting in options); APEC (apec.fr) supported; "Gemini busy" shown and retried once instead of "Free daily limit reached".
 - 0.1.0 (2026-12-07): first release, Unlisted.
