@@ -1,4 +1,4 @@
-# Fit-Check browser extension
+# Auto Fit-Check browser extension
 
 Shows how well your resume fits a job as soon as you open the posting. It works in Comet, Chrome, Edge, Brave and other Chromium browsers (Manifest V3).
 
@@ -6,7 +6,7 @@ The extension reads the job description from the page you are looking at and sen
 
 ## Install
 
-**From the Chrome Web Store:** [Fit-Check](https://chromewebstore.google.com/detail/fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo) → **Add to Chrome** (Chrome, Edge, Brave, Comet).
+**From the Chrome Web Store:** [Auto Fit-Check](https://chromewebstore.google.com/detail/fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo) → **Add to Chrome** (Chrome, Edge, Brave, Comet).
 
 **From this folder (development):**
 
@@ -14,11 +14,11 @@ The extension reads the job description from the page you are looking at and sen
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose this `extension` folder.
 4. The options page opens. Upload your resume (PDF or DOCX). Optionally add your Gemini API key, and under **Your languages** your real levels (e.g. `English: native, French: B1`): they replace what the resume says when a job needs a language, so a posting that needs fluent French is flagged "French level low".
-5. Pin the extension: click the puzzle icon in the toolbar, then the pin next to **Fit-Check**.
+5. Pin the extension: click the puzzle icon in the toolbar, then the pin next to **Auto Fit-Check**.
 
 (The steps above say Comet; in Chrome the page is `chrome://extensions`.)
 
-After you change any file here, click the reload icon on the Fit-Check card in `comet://extensions`, then refresh the job tabs.
+After you change any file here, click the reload icon on the Auto Fit-Check card in `comet://extensions`, then refresh the job tabs.
 
 ## Use
 

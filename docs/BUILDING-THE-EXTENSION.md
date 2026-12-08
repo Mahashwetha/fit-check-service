@@ -1,4 +1,4 @@
-# Building the Fit-Check extension (technical)
+# Building the Auto Fit-Check extension (technical)
 
 How the Chrome extension was built on top of the Fit-Check web service, so you can build something similar. For installing and using it, see the user guide [Fit-Check-User-Guide.pdf](Fit-Check-User-Guide.pdf).
 

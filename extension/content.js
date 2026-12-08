@@ -142,7 +142,7 @@
         const action = state.code === 'no_resume' || state.code === 'quota'
           ? `<button class="btn primary" data-act="options">${esc(T('open_options'))}</button>`
           : `<button class="btn primary" data-act="recheck">${esc(T('try_again'))}</button>`;
-        panel.innerHTML = `${langBtn}<h3>Fit-Check</h3><div class="err">${esc(errorText())}</div><div class="row">${action}</div>`;
+        panel.innerHTML = `${langBtn}<h3>Auto Fit-Check</h3><div class="err">${esc(errorText())}</div><div class="row">${action}</div>`;
       }
       return;
     }

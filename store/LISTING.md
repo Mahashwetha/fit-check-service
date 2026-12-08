@@ -12,14 +12,14 @@ Compress-Archive -Path extension\* -DestinationPath fit-check-extension.zip -For
 
 ## Store listing tab
 
-**Name:** Fit-Check
+**Name:** Auto Fit-Check (from the manifest; was Fit-Check until 0.2.0)
 
 **Summary (max 132 chars):**
 See how well your resume fits a job the moment you open the posting: score, matched and missing skills, language check.
 
 **Description:** (don't list job-site brand names here: Google rejected the first submission for "keyword spam", 2026-12-07)
 
-Fit-Check scores your resume against the job you are looking at, right on the page.
+Auto Fit-Check scores your resume against the job you are looking at, right on the page.
 
 Works automatically on 9 popular job boards and applicant tracking systems (full list on the homepage), and on any other job page with one click. Open a job posting and a small badge shows your fit score (0-100) and a verdict. Click it to see:
 
@@ -97,7 +97,7 @@ Voyez si votre CV correspond à une offre dès que vous l'ouvrez : score, compé
 
 **Description:**
 
-Fit-Check compare votre CV à l'offre d'emploi que vous consultez, directement sur la page.
+Auto Fit-Check compare votre CV à l'offre d'emploi que vous consultez, directement sur la page.
 
 Fonctionne automatiquement sur 9 sites d'emploi et logiciels de recrutement populaires (liste complète sur la page d'accueil), et sur toute autre offre en un clic. Ouvrez une offre : un petit badge affiche votre score d'adéquation (0-100) et un verdict. Cliquez dessus pour voir :
 
@@ -122,5 +122,5 @@ Code source : github.com/Mahashwetha/fit-check-service
 
 ## Release notes
 
-- 0.2.0 (2026-12-08): French interface and results (auto by posting language, switch in the badge that translates the result without re-scoring, setting in options); APEC (apec.fr) supported; "Gemini busy" shown and retried once instead of "Free daily limit reached".
+- 0.2.0 (2026-12-08): renamed Auto Fit-Check; French interface and results (auto by posting language, switch in the badge that translates the result without re-scoring, setting in options); APEC (apec.fr) supported; "Gemini busy" shown and retried once instead of "Free daily limit reached".
 - 0.1.0 (2026-12-07): first release, Unlisted.

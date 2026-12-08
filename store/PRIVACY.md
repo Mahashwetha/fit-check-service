@@ -1,8 +1,8 @@
-# Fit-Check privacy policy
+# Auto Fit-Check privacy policy
 
 Last updated: 2026-12-08
 
-Fit-Check is a browser extension that scores how well your resume fits the job posting you are viewing. This page explains what data it handles.
+Auto Fit-Check (formerly Fit-Check) is a browser extension that scores how well your resume fits the job posting you are viewing. This page explains what data it handles.
 
 ## What the extension stores
 
