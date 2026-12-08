@@ -109,9 +109,10 @@ def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2) -> st
             if resp.status_code in (500, 503) and attempt < 2:
                 time.sleep(5 * (attempt + 1))  # 5s, 10s — retry only on server errors
                 continue
-            if resp.status_code in (429, 503):
+            if resp.status_code == 429:
                 raise RuntimeError('Gemini rate limit reached. Add your own Gemini API key to continue.')
-            if resp.status_code == 503:
+            if resp.status_code in (500, 503):
+                # still failing after the retries: Google is busy, not a quota problem
                 raise RuntimeError('Gemini is temporarily overloaded — please try again in a few seconds.')
             if resp.status_code == 401:
                 raise RuntimeError('Invalid Gemini API key. Please check your key and try again.')
@@ -300,7 +301,7 @@ def clean_jd_text(text: str) -> str:
 
 
 def score_fit(url: str, resume_text: str, title: str = '', company: str = '', api_key: str = '',
-              jd_text: str = '', my_languages: str = '') -> dict:
+              jd_text: str = '', my_languages: str = '', output_lang: str = 'en') -> dict:
     """Score fit against resume_text. The job description comes from jd_text when the
     client already has it (browser extension reading the rendered page, which works on
     LinkedIn and other JS pages), otherwise it is fetched from url.
@@ -334,6 +335,12 @@ def score_fit(url: str, resume_text: str, title: str = '', company: str = '', ap
     if not company:
         company = ld_company or ''
     desc_section = f'\n\nJOB DESCRIPTION:\n{description[:3000]}' if has_desc else ''
+    # output_lang 'fr': free-text fields in French (browser extension in French); everything
+    # the code reads (keys, verdict, skill names, language names and levels) stays English
+    lang_rule = ("\n- Write evidence, required, note, recommendation, company_blurb, role_blurb and language in French. "
+                 "Keep the JSON keys, the verdict value, the skill names (as written in the job description) and the "
+                 "languages_required / languages_resume values in English exactly as specified above."
+                 if output_lang == 'fr' else '')
 
     prompt = f"""You are a senior tech recruiter. Do a skill-by-skill fit analysis for this candidate.
 
@@ -382,7 +389,7 @@ Rules:
 - company_blurb and role_blurb: factual, from the JD only, max 2 sentences each, empty string if not enough context
 - language: only populate if the JD explicitly states a language requirement; empty string if nothing specific is mentioned
 - languages_required: spoken languages the JD explicitly asks for (never programming languages); "fluent", "required", "must" mean mandatory; "a plus", "nice to have", "appreciated" mean nice-to-have; empty list if none stated
-- languages_resume: spoken languages listed or clearly evidenced on the resume, with the level the resume states (A1/A2 = basic, B1 = intermediate, B2/C1 = fluent, C2 = native); empty list if none """
+- languages_resume: spoken languages listed or clearly evidenced on the resume, with the level the resume states (A1/A2 = basic, B1 = intermediate, B2/C1 = fluent, C2 = native); empty list if none {lang_rule}"""
 
     raw = _call_gemini(prompt, api_key=api_key)
     result = json.loads(_extract_json(raw, kind='object'))

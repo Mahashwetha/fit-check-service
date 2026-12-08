@@ -4,6 +4,7 @@
   window.__fitCheckLoaded = true;
 
   const X = globalThis.FitCheckExtract;
+  const I = globalThis.FitCheckI18n;
   const WATCH_MS = 1000;      // how often to look for SPA navigation
   const DEBOUNCE_MS = 1500;   // wait for the new job panel to render
   const RETRY_MS = 700;
@@ -18,6 +19,13 @@
   let lastText = { key: null, text: '' };
   let state = { key: null, phase: 'idle', result: null, error: null, code: null, cached: false, title: '', company: '' };
   let dismissedKey = null;
+  // Display language: the uiLang setting ('auto' | 'en' | 'fr'); auto follows the posting's language
+  let uiSetting = 'auto';
+  let postingLang = '';   // detected from the job text: 'fr', 'en' or ''
+  let L = 'en';
+  const T = (key, vars) => I.t(L, key, vars);
+  const pageGuess = () => ((document.documentElement.lang || '').toLowerCase().startsWith('fr') ? 'fr' : 'en');
+  const pickLang = () => { L = I.resolve(uiSetting, postingLang || pageGuess()); return L; };
 
   // ── Badge (shadow DOM keeps page CSS out) ──────────────────────────────────
   const host = document.createElement('div');
@@ -92,26 +100,25 @@
     if (state.key && state.key === dismissedKey) { hide(); return; }
     if (state.phase === 'idle') { hide(); return; }
     mount();
-    const close = '<span class="x" title="Hide for this job" data-act="close">&times;</span>';
+    const close = `<span class="x" title="${esc(T('hide'))}" data-act="close">&times;</span>`;
+    const langBtn = `<button class="btn" data-act="lang" title="${esc(T('switch_lang_title'))}">${esc(T('switch_lang'))}</button>`;
     pill.classList.remove('warn');
-    if (state.phase === 'loading' || state.phase === 'warming') {
-      const label = state.phase === 'warming'
-        ? 'Fit-check server warming up (about 40s)...'
-        : 'Checking fit...';
+    if (state.phase === 'loading' || state.phase === 'warming' || state.phase === 'retrying') {
+      const label = T(state.phase === 'warming' ? 'warming' : state.phase === 'retrying' ? 'retrying' : 'checking');
       pill.innerHTML = `<div class="spin"></div><span class="label">${label}</span>${close}`;
       panel.hidden = true;
       return;
     }
     if (state.phase === 'skipped') {
       const a = state.applicants || {};
-      pill.innerHTML = `<div class="score">${esc(a.count > 999 ? '1k+' : a.count)}</div><span class="label">${esc(a.text || 'Many applicants')}</span>${close}`;
+      pill.innerHTML = `<div class="score">${esc(a.count > 999 ? '1k+' : a.count)}</div><span class="label">${esc(a.text || T('many_applicants'))}</span>${close}`;
       panel.hidden = !expanded;
       if (expanded) {
-        panel.innerHTML = `<h3>${esc(state.title || 'This job')}</h3>
+        panel.innerHTML = `<h3>${esc(state.title || T('this_job'))}</h3>
           <div class="sub">${esc(state.company)}</div>
-          <div class="rec">${esc(a.text)}. Fit check skipped: it runs automatically only on jobs with ${esc(state.maxApplicants)} applicants or fewer (change this in options).</div>
-          <div class="row"><button class="btn primary" data-act="checkanyway">Check anyway</button>
-            <button class="btn" data-act="options">Options</button></div>`;
+          <div class="rec">${esc(T('skipped', { text: a.text, max: state.maxApplicants }))}</div>
+          <div class="row"><button class="btn primary" data-act="checkanyway">${esc(T('check_anyway'))}</button>
+            <button class="btn" data-act="options">${esc(T('options'))}</button>${langBtn}</div>`;
       }
       return;
     }
@@ -121,9 +128,9 @@
       panel.hidden = !expanded;
       if (expanded) {
         const action = state.code === 'no_resume' || state.code === 'quota'
-          ? '<button class="btn primary" data-act="options">Open options</button>'
-          : '<button class="btn primary" data-act="recheck">Try again</button>';
-        panel.innerHTML = `<h3>Fit-Check</h3><div class="err">${esc(state.error)}</div><div class="row">${action}</div>`;
+          ? `<button class="btn primary" data-act="options">${esc(T('open_options'))}</button>`
+          : `<button class="btn primary" data-act="recheck">${esc(T('try_again'))}</button>`;
+        panel.innerHTML = `<h3>Fit-Check</h3><div class="err">${esc(errorText())}</div><div class="row">${action}${langBtn}</div>`;
       }
       return;
     }
@@ -131,74 +138,90 @@
     const r = state.result || {};
     const verdict = ['Strong', 'Good', 'Moderate', 'Weak'].includes(r.verdict) ? r.verdict : '';
     pill.innerHTML = `<div class="score ${verdict}">${esc(r.score)}</div>` +
-      `<span class="label">${esc(verdict || 'Fit')}${r.description_used === false ? ' (no JD)' : ''}</span>` +
+      `<span class="label">${esc(T('v_' + (verdict || 'Fit')))}${r.description_used === false ? esc(T('no_jd_tag')) : ''}</span>` +
       langTag(r) + close;
     panel.hidden = !expanded;
     if (!expanded) return;
     const title = r.title || state.title;
     const company = r.company || state.company;
     const notes = [];
-    if (state.cached) notes.push('Cached result, no quota used.');
-    if (typeof r.free_remaining === 'number') notes.push(`${r.free_remaining} free checks left today.`);
+    if (state.cached) notes.push(T('cached'));
+    if (typeof r.free_remaining === 'number') notes.push(T('free_left', { n: r.free_remaining }));
     panel.innerHTML = `
-      <h3>${esc(title || 'This job')}</h3>
-      <div class="sub">${esc(company)}${company ? ' · ' : ''}Score ${esc(r.score)} · ${esc(verdict)}</div>
+      <h3>${esc(title || T('this_job'))}</h3>
+      <div class="sub">${esc(company)}${company ? ' · ' : ''}${esc(T('score'))} ${esc(r.score)} · ${esc(verdict ? T('v_' + verdict) : '')}</div>
       ${r.recommendation ? `<div class="rec">${esc(r.recommendation)}</div>` : ''}
       ${langSection(r)}
-      ${listHtml('m', 'Matched', r.matched, (i) => `${esc(i.skill)} <span class="note">${esc(i.evidence)}</span>`)}
-      ${listHtml('p', 'Partial', r.partial, (i) => `${esc(i.skill)} <span class="note">${esc(i.note)}</span>`)}
-      ${listHtml('n', 'Missing', r.missing, (i) => `${esc(i.skill)} <span class="note">${esc(i.required)}</span>`)}
-      ${listHtml('e', 'On your resume, not asked for', r.extra, (i) => esc(i.skill))}
-      ${r.company_blurb ? `<div class="sec"><b>Company</b>${esc(r.company_blurb)}</div>` : ''}
-      ${r.role_blurb ? `<div class="sec"><b>Role</b>${esc(r.role_blurb)}</div>` : ''}
-      <div class="row"><button class="btn" data-act="recheck">Re-check</button>
+      ${listHtml('m', T('matched'), r.matched, (i) => `${esc(i.skill)} <span class="note">${esc(i.evidence)}</span>`)}
+      ${listHtml('p', T('partial'), r.partial, (i) => `${esc(i.skill)} <span class="note">${esc(i.note)}</span>`)}
+      ${listHtml('n', T('missing'), r.missing, (i) => `${esc(i.skill)} <span class="note">${esc(i.required)}</span>`)}
+      ${listHtml('e', T('extra'), r.extra, (i) => esc(i.skill))}
+      ${r.company_blurb ? `<div class="sec"><b>${esc(T('company'))}</b>${esc(r.company_blurb)}</div>` : ''}
+      ${r.role_blurb ? `<div class="sec"><b>${esc(T('role'))}</b>${esc(r.role_blurb)}</div>` : ''}
+      <div class="row"><button class="btn" data-act="recheck">${esc(T('recheck'))}</button>${langBtn}
         <span class="note">${esc(notes.join(' '))}</span></div>`;
   }
 
   // Spoken-language check from the service (languages / language_status)
+  const lname = (n) => I.langName(L, n);
   function langTag(r) {
     const langs = r.languages || [];
-    const missing = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason !== 'level').map((l) => l.language);
-    if (missing.length) return `<span class="tag no" title="Mandatory language you do not have">Needs ${esc(missing.join(', '))}</span>`;
-    const low = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason === 'level').map((l) => l.language);
-    if (low.length) return `<span class="tag no" title="Mandatory language, your level is below what the job needs">${esc(low.join(', '))} level low</span>`;
-    const maybe = langs.filter((l) => l.level === 'inferred' && !l.met).map((l) => l.language);
-    if (maybe.length) return `<span class="tag maybe" title="The posting is written in this language">${esc(maybe.join(', '))}?</span>`;
+    const missing = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason !== 'level').map((l) => lname(l.language));
+    if (missing.length) return `<span class="tag no" title="${esc(T('tag_needs_title'))}">${esc(T('tag_needs', { langs: missing.join(', ') }))}</span>`;
+    const low = langs.filter((l) => l.level === 'mandatory' && !l.met && l.reason === 'level').map((l) => lname(l.language));
+    if (low.length) return `<span class="tag no" title="${esc(T('tag_low_title'))}">${esc(T('tag_low', { langs: low.join(', ') }))}</span>`;
+    const maybe = langs.filter((l) => l.level === 'inferred' && !l.met).map((l) => lname(l.language));
+    if (maybe.length) return `<span class="tag maybe" title="${esc(T('tag_maybe_title'))}">${esc(maybe.join(', '))}?</span>`;
     return '';
   }
 
   // "French: mandatory, needs fluent, you have intermediate"
   function langDetail(l, src) {
-    const what = l.level === 'inferred' ? 'posting is written in it' : l.level;
-    let state;
-    if (!l.have && l.reason === 'missing') state = `not in your ${src}`;
-    else if (!l.have) state = `in your ${src}, level not stated`;
-    else state = `you have ${l.have}`;
-    const need = l.level === 'nice-to-have' ? '' : `needs ${l.need}, `;
-    return `${what}, ${need}${state}`;
+    const what = T('k_' + l.level);
+    let st;
+    if (!l.have && l.reason === 'missing') st = T('not_in', { src });
+    else if (!l.have) st = T('no_level', { src });
+    else st = T('you_have', { level: I.level(L, l.have) });
+    const need = l.level === 'nice-to-have' ? '' : T('needs', { level: I.level(L, l.need) });
+    return `${what}, ${need}${st}`;
   }
 
   function langSection(r) {
     const langs = r.languages || [];
-    if (!langs.length) return r.language ? `<div class="note">Language: ${esc(r.language)}</div>` : '';
-    const src = r.language_source === 'settings' ? 'languages setting' : 'resume';
+    if (!langs.length) return r.language ? `<div class="note">${esc(T('language_line', { text: r.language }))}</div>` : '';
+    const src = T(r.language_source === 'settings' ? 'src_settings' : 'src_resume');
     const items = langs.map((l) => {
       const cls = l.met ? 'ok' : l.level === 'nice-to-have' ? '' : l.level === 'inferred' ? 'maybe' : 'no';
-      return `<li class="${cls}">${esc(l.language)} <span class="note">${esc(langDetail(l, src))}</span></li>`;
+      return `<li class="${cls}">${esc(lname(l.language))} <span class="note">${esc(langDetail(l, src))}</span></li>`;
     }).join('');
-    const cap = r.language_capped
-      ? '<div class="note">Score capped at Moderate: a mandatory language is missing or below the needed level.</div>' : '';
-    const how = r.language_source === 'settings' ? '' : '<div class="note">Not fluent? Set your real levels under "Your languages" in options.</div>';
-    return `<div class="sec lang"><b>Languages</b><ul>${items}</ul>${cap}${how}</div>`;
+    const cap = r.language_capped ? `<div class="note">${esc(T('capped'))}</div>` : '';
+    const how = r.language_source === 'settings' ? '' : `<div class="note">${esc(T('set_levels'))}</div>`;
+    return `<div class="sec lang"><b>${esc(T('languages'))}</b><ul>${items}</ul>${cap}${how}</div>`;
   }
 
   function shortError() {
-    switch (state.code) {
-      case 'no_resume': return 'Set your resume in options';
-      case 'quota': return 'Free daily limit reached';
-      case 'no_jd': return 'No job description found';
-      case 'offline': return 'Service unreachable';
-      default: return 'Fit check failed';
+    const known = ['no_resume', 'quota', 'busy', 'no_jd', 'offline'];
+    return T('e_' + (known.includes(state.code) ? state.code : 'server'));
+  }
+
+  // English messages come from the service worker as they are; French uses the message key
+  // it sends along (or a generic text for the code). Server details stay as sent.
+  function errorText() {
+    if (L !== 'fr') return state.error;
+    if (state.msgKey) return T(state.msgKey, state.msgVars);
+    if (state.code === 'offline') return T('m_offline');
+    return state.error;
+  }
+
+  function switchLang() {
+    const next = L === 'fr' ? 'en' : 'fr';
+    uiSetting = next;
+    L = next;
+    chrome.storage.local.set({ uiLang: next }).catch(() => {});
+    if (state.phase === 'done' || state.phase === 'error') {
+      runCheck({ manual: true });  // cached result in the new language, or a new check
+    } else {
+      render();
     }
   }
 
@@ -209,6 +232,7 @@
     if (a === 'options') { chrome.runtime.sendMessage({ type: 'openOptions' }); return; }
     if (a === 'recheck') { runCheck({ force: true, manual: true }); return; }
     if (a === 'checkanyway') { runCheck({ manual: true }); return; }
+    if (a === 'lang') { switchLang(); return; }
     if (ev.target.closest('.pill')) {
       if (state.phase === 'done' || state.phase === 'error' || state.phase === 'skipped') { expanded = !expanded; render(); }
     }
@@ -241,12 +265,16 @@
     const info = X.pageInfo();
     if (manual && dismissedKey === info.key) dismissedKey = null;
     expanded = manual ? expanded : false;
-    setState({ key: info.key, phase: 'loading', result: null, error: null, code: null });
+    if (info.key !== state.key) postingLang = '';
+    pickLang();
+    setState({ key: info.key, phase: 'loading', result: null, error: null, code: null, msgKey: null });
     const job = await extractStable(myRun);
     if (!job || myRun !== runId) return;
+    postingLang = I.detect(job.text);
+    job.lang = pickLang();
     if (job.text.length < (manual ? 150 : MIN_JD_CHARS)) {
       if (manual) {
-        setState({ phase: 'error', code: 'no_jd', error: 'No job description found on this page. Open the job posting itself and try again.' });
+        setState({ phase: 'error', code: 'no_jd', msgKey: 'm_no_jd', error: I.t('en', 'm_no_jd') });
       } else {
         setState({ phase: 'idle' });
       }
@@ -262,7 +290,7 @@
     try {
       await chrome.runtime.sendMessage({ type: 'check', job, force });
     } catch (e) {
-      setState({ phase: 'error', code: 'server', error: 'The extension was updated or reloaded. Refresh this page.' });
+      setState({ phase: 'error', code: 'server', msgKey: 'm_reloaded', error: I.t('en', 'm_reloaded') });
     }
   }
 
@@ -272,14 +300,14 @@
     } else if (msg.type === 'result' && msg.key === state.key) {
       setState({ phase: 'done', result: msg.result, cached: !!msg.cached, error: null, code: null });
     } else if (msg.type === 'error' && msg.key === state.key) {
-      setState({ phase: 'error', code: msg.code, error: msg.message });
+      setState({ phase: 'error', code: msg.code, error: msg.message, msgKey: msg.msgKey || null, msgVars: msg.msgVars || null });
     } else if (msg.type === 'manualCheck') {
       dismissedKey = null;
       expanded = true;
       runCheck({ force: !!msg.force, manual: true });
       sendResponse({ started: true });
     } else if (msg.type === 'getState') {
-      sendResponse({ ...state, page: X.pageInfo() });
+      sendResponse({ ...state, lang: L, page: X.pageInfo() });
     } else if (msg.type === 'ping') {
       sendResponse({ ok: true });
     }
@@ -301,10 +329,12 @@
       return; // extension reloaded, this script is orphaned
     }
     maxApplicants = s && typeof s.maxApplicants === 'number' ? s.maxApplicants : DEFAULT_MAX_APPLICANTS;
+    uiSetting = (s && s.uiLang) || 'auto';
+    postingLang = '';
+    pickLang();
     if (!s || !s.autoCheck) { setState({ key: info.key, phase: 'idle' }); return; }
     if (!s.hasResume) {
-      setState({ key: info.key, phase: 'error', code: 'no_resume',
-        error: 'No resume set. Upload your resume in the extension options to see your fit on job pages.' });
+      setState({ key: info.key, phase: 'error', code: 'no_resume', msgKey: 'm_no_resume', error: I.t('en', 'm_no_resume') });
       return;
     }
     setState({ key: info.key, phase: 'idle' });
@@ -319,6 +349,14 @@
       onKeyChange(info);
     }
   }
+
+  // language changed in options or from another tab's badge: relabel this badge
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.uiLang) return;
+    uiSetting = changes.uiLang.newValue || 'auto';
+    pickLang();
+    if (state.phase !== 'idle') render();
+  });
 
   tick();
   setInterval(tick, WATCH_MS);

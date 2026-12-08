@@ -55,7 +55,8 @@
     return textOf(doc.body);
   }
 
-  function ldJob() {
+  // mustMatch: only a JobPosting whose url contains this id (single-page apps can keep an old one)
+  function ldJob(mustMatch) {
     for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
       let data;
       try { data = JSON.parse(s.textContent); } catch (e) { continue; }
@@ -63,6 +64,7 @@
       for (const it of items) {
         const t = it && it['@type'];
         if (t === 'JobPosting' || (Array.isArray(t) && t.includes('JobPosting'))) {
+          if (mustMatch && !String(it.url || '').includes(mustMatch)) continue;
           const org = it.hiringOrganization;
           return {
             text: htmlToText(it.description),
@@ -252,6 +254,26 @@
       title: ['h1.job-title', '[itemprop="title"]'],
       company: ['[itemprop="hiringOrganization"] [itemprop="name"]'],
       companyFallback: () => slugToName(pathPart(0)),
+    },
+    {
+      id: 'apec',
+      host: /(^|\.)apec\.fr$/,
+      jobId() {
+        const m = loc().pathname.match(/\/detail-offre\/(\d+[A-Za-z]?)/);
+        return m ? m[1] : '';
+      },
+      key: (id) => 'apec:' + id,
+      url: (id) => `https://www.apec.fr/candidat/recherche-emploi.html/emploi/detail-offre/${id}`,
+      // "Descriptif du poste", "Profil recherché" and the company section
+      desc: ['apec-poste-informations', '.rod-detail-description'],
+      descFallback: () => textOf(byHeading(/^(descriptif du poste)$/i)),
+      title: ['apec-offre-detail h1', '.container-details-offer h1', 'main h1'],
+      company: [],
+      noLd: true, // the app can keep the previous offer's ld+json: read it only when its url is this offer
+      companyFallback() {
+        const ld = ldJob(this.jobId());
+        return ld ? ld.company : '';
+      },
     },
   ];
 

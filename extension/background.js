@@ -7,6 +7,9 @@ const CHECK_TIMEOUT_MS = 120000;
 // Free checks per day on the hosted service's shared Gemini key. Past this, people
 // add their own free key in options, so one heavy user cannot use up everyone's quota.
 const FREE_CHECKS_PER_DAY = 3;
+// Gemini busy (overloaded, or the per-minute limit of the user's own key): one automatic retry.
+const BUSY_RETRY_MS = 15000;
+const BUSY_MSG = 'Gemini is busy right now (too many requests in a short time). Try again in a minute.';
 
 const inflight = new Map(); // cacheKey -> Promise
 
@@ -27,7 +30,7 @@ function keepAlive(on) {
 }
 
 async function settings() {
-  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants']);
+  const s = await chrome.storage.local.get(['serviceUrl', 'apiKey', 'resume', 'resumeMeta', 'autoCheck', 'myLanguages', 'maxApplicants', 'uiLang']);
   return {
     serviceUrl: (s.serviceUrl || DEFAULT_SERVICE).replace(/\/+$/, ''),
     apiKey: s.apiKey || '',
@@ -35,14 +38,19 @@ async function settings() {
     resume: s.resume || null,
     resumeMeta: s.resumeMeta || null,
     autoCheck: s.autoCheck !== false,
+    uiLang: ['en', 'fr'].includes(s.uiLang) ? s.uiLang : 'auto',
     // auto-check only jobs with at most this many applicants (LinkedIn); 0 = no limit
     maxApplicants: Number.isInteger(s.maxApplicants) && s.maxApplicants >= 0 ? s.maxApplicants : 25,
   };
 }
 
-// a new resume or a change to "Your languages" gives fresh results
+// a new resume, a change to "Your languages" or another result language gives fresh results
 function cacheKeyFor(job, s) {
-  return job.key + '|' + (s.resumeMeta ? s.resumeMeta.savedAt : '') + '|' + (s.myLanguages || '');
+  return job.key + '|' + (s.resumeMeta ? s.resumeMeta.savedAt : '') + '|' + (s.myLanguages || '') + '|' + resultLang(job);
+}
+
+function resultLang(job) {
+  return job && job.lang === 'fr' ? 'fr' : 'en';
 }
 
 async function getCache() {
@@ -97,8 +105,11 @@ async function warmUp(base, onWarming) {
   if (!r.ok) throw new Error('The fit-check service did not wake up (HTTP ' + r.status + ').');
 }
 
+// msgKey/msgVars: the i18n.js key for the message, so the badge can show it in French
 class CheckError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message, msgKey = null, msgVars = null) {
+    super(message); this.code = code; this.msgKey = msgKey; this.msgVars = msgVars;
+  }
 }
 
 // ── Shared free checks (hosted service, no own key) ─────────────────────────
@@ -126,13 +137,13 @@ const QUOTA_MSG = `You have used your ${FREE_CHECKS_PER_DAY} free checks today. 
 
 async function runCheck(job, s, onWarming) {
   if (!s.resume || !s.resume.data) {
-    throw new CheckError('no_resume', 'No resume set. Upload your resume in the extension options.');
+    throw new CheckError('no_resume', 'No resume set. Upload your resume in the extension options.', 'm_no_resume');
   }
   if (!job.text || job.text.length < 100) {
-    throw new CheckError('no_jd', 'No job description found on this page.');
+    throw new CheckError('no_jd', 'No job description found on this page.', 'm_no_jd');
   }
   if (usesSharedKey(s) && (await freeUsedToday()) >= FREE_CHECKS_PER_DAY) {
-    throw new CheckError('quota', QUOTA_MSG);
+    throw new CheckError('quota', QUOTA_MSG, 'm_quota', { n: FREE_CHECKS_PER_DAY });
   }
   try {
     await warmUp(s.serviceUrl, onWarming);
@@ -152,6 +163,7 @@ async function runCheck(job, s, onWarming) {
   fd.append('company', job.company || '');
   fd.append('api_key', s.apiKey || '');
   fd.append('my_languages', s.myLanguages || '');
+  fd.append('output_lang', resultLang(job));
 
   let resp;
   try {
@@ -164,13 +176,15 @@ async function runCheck(job, s, onWarming) {
   let body = null;
   try { body = await resp.json(); } catch (e) { /* not JSON */ }
   if (resp.status === 429) {
-    throw new CheckError('quota', usesSharedKey(s) ? QUOTA_MSG
-      : 'Free daily limit reached. Add your own Gemini API key in the extension options to keep checking today.');
+    if (usesSharedKey(s)) throw new CheckError('quota', QUOTA_MSG, 'm_quota', { n: FREE_CHECKS_PER_DAY });
+    throw new CheckError('quota', 'Free daily limit reached. Add your own Gemini API key in the extension options to keep checking today.', 'm_quota_server');
   }
   if (!resp.ok) {
     const detail = body && body.detail ? String(body.detail) : 'HTTP ' + resp.status;
-    const code = /rate limit/i.test(detail) ? 'quota' : 'server';
-    throw new CheckError(code, detail);
+    // "rate limit" with the user's own key is Gemini's per-minute limit, not a daily cap
+    if (/overloaded/i.test(detail) || (/rate limit/i.test(detail) && s.apiKey)) throw new CheckError('busy', BUSY_MSG, 'm_busy');
+    if (/rate limit/i.test(detail)) throw new CheckError('quota', detail, 'm_quota_server');
+    throw new CheckError('server', detail);
   }
   if (usesSharedKey(s) && body) {
     const left = await countFreeCheck();
@@ -179,10 +193,22 @@ async function runCheck(job, s, onWarming) {
   return body;
 }
 
+async function runCheckWithRetry(job, s, onWarming, onRetry) {
+  try {
+    return await runCheck(job, s, onWarming);
+  } catch (e) {
+    if (e.code !== 'busy') throw e;
+    onRetry();
+    const { busyRetryMs } = await chrome.storage.local.get('busyRetryMs'); // tests shorten the wait
+    await new Promise((r) => setTimeout(r, Number.isInteger(busyRetryMs) ? busyRetryMs : BUSY_RETRY_MS));
+    return runCheck(job, s, onWarming);
+  }
+}
+
 async function handleCheck(job, force, tabId) {
   const s = await settings();
   const ckey = cacheKeyFor(job, s);
-  const meta = { key: job.key, url: job.url, title: job.title, company: job.company };
+  const meta = { key: job.key, url: job.url, title: job.title, company: job.company, lang: resultLang(job) };
 
   if (!force) {
     const hit = (await getCache())[ckey];
@@ -200,7 +226,7 @@ async function handleCheck(job, force, tabId) {
       const result = await inflight.get(ckey);
       send(tabId, { type: 'result', key: job.key, result, cached: false, checkedAt: Date.now() });
     } catch (e) {
-      send(tabId, { type: 'error', key: job.key, code: e.code || 'server', message: e.message });
+      send(tabId, { type: 'error', key: job.key, code: e.code || 'server', message: e.message, msgKey: e.msgKey, msgVars: e.msgVars });
     }
     return;
   }
@@ -210,7 +236,11 @@ async function handleCheck(job, force, tabId) {
     send(tabId, { type: 'status', key: job.key, state: 'warming' });
     setLast({ ...meta, state: 'warming' });
   };
-  const p = runCheck(job, s, onWarming);
+  const onRetry = () => {
+    send(tabId, { type: 'status', key: job.key, state: 'retrying' });
+    setLast({ ...meta, state: 'retrying' });
+  };
+  const p = runCheckWithRetry(job, s, onWarming, onRetry);
   inflight.set(ckey, p);
   keepAlive(true);
   try {
@@ -221,8 +251,8 @@ async function handleCheck(job, force, tabId) {
     await setLast({ ...meta, state: 'done', result, cached: false, checkedAt: at });
   } catch (e) {
     const code = e.code || 'server';
-    send(tabId, { type: 'error', key: job.key, code, message: e.message });
-    await setLast({ ...meta, state: 'error', code, message: e.message });
+    send(tabId, { type: 'error', key: job.key, code, message: e.message, msgKey: e.msgKey, msgVars: e.msgVars });
+    await setLast({ ...meta, state: 'error', code, message: e.message, msgKey: e.msgKey, msgVars: e.msgVars });
   } finally {
     inflight.delete(ckey);
     keepAlive(false);
@@ -245,12 +275,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       maxApplicants: s.maxApplicants,
       hasResume: !!(s.resume && s.resume.data),
       hasKey: !!s.apiKey,
+      uiLang: s.uiLang,
     }));
     return true;
   }
   if (msg.type === 'getCached') {
     settings().then(async (s) => {
-      const hit = (await getCache())[cacheKeyFor({ key: msg.key }, s)];
+      const hit = (await getCache())[cacheKeyFor({ key: msg.key, lang: msg.lang }, s)];
       sendResponse(hit || null);
     });
     return true;

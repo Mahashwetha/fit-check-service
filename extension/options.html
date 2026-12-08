@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Fit-Check options</title>
@@ -11,7 +11,7 @@
     fieldset { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
     legend { font-weight: 600; padding: 0 6px; }
     label { display: block; margin: 8px 0 4px; font-weight: 500; }
-    input[type=text], input[type=password], input[type=url], input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    input[type=text], input[type=password], input[type=url], input[type=number], select { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; background: #fff; }
     .hint { color: #6b7280; font-size: 12px; margin: 4px 0 0; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     button { border: 1px solid #7c3aed; background: #7c3aed; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
@@ -23,44 +23,53 @@
 </head>
 <body>
   <h1>Fit-Check</h1>
-  <p class="lead">See how well you fit a job as soon as you open the posting.</p>
+  <p class="lead" data-i18n="o_lead">See how well you fit a job as soon as you open the posting.</p>
 
   <fieldset>
-    <legend>Resume</legend>
+    <legend data-i18n="o_resume">Resume</legend>
     <input type="file" id="resumeFile" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
     <div id="resumeInfo" class="hint">No resume saved.</div>
-    <p class="hint">PDF or DOCX, up to 5 MB. Stored only in this browser and sent to the fit-check service with each check, like the web app does.</p>
+    <p class="hint" data-i18n="o_resume_hint">PDF or DOCX, up to 5 MB. Stored only in this browser and sent to the fit-check service with each check, like the web app does.</p>
   </fieldset>
 
   <fieldset>
-    <legend>Checking</legend>
-    <label><input type="checkbox" id="autoCheck"> Check automatically when I open a job posting</label>
-    <p class="hint">Works on LinkedIn Jobs, Welcome to the Jungle, Indeed, Greenhouse, Lever, Ashby, Workable and SmartRecruiters. On any other page use the toolbar button and click "Check fit". Results are cached per job, so revisiting a job uses no quota.</p>
+    <legend data-i18n="o_checking">Checking</legend>
+    <label for="uiLang" data-i18n="o_lang">Language</label>
+    <select id="uiLang">
+      <option value="auto" data-i18n="o_lang_auto">Auto (French for French job postings, English otherwise)</option>
+      <option value="en" data-i18n="o_lang_en">English</option>
+      <option value="fr" data-i18n="o_lang_fr">Français</option>
+    </select>
+    <p class="hint" data-i18n="o_lang_hint">Language of the badge, this page and the fit results. You can also switch it from the badge on any job.</p>
 
-    <label for="maxApplicants">Skip LinkedIn jobs with more than this many applicants</label>
+    <label><input type="checkbox" id="autoCheck"> <span data-i18n="o_auto">Check automatically when I open a job posting</span></label>
+    <p class="hint" data-i18n="o_auto_hint">Works on popular job boards and applicant tracking systems. On any other page use the toolbar button and click "Check fit". Results are cached per job, so revisiting a job uses no quota.</p>
+
+    <label for="maxApplicants" data-i18n="o_max">Skip LinkedIn jobs with more than this many applicants</label>
     <input type="number" id="maxApplicants" min="0" step="1" placeholder="25" style="width:120px">
-    <p class="hint">When a LinkedIn posting shows more applicants (for example "Over 100 applicants"), the badge shows that count instead of checking, which saves your free checks. Click "Check anyway" on the badge to check it. 0 or empty means no limit.</p>
+    <p class="hint" data-i18n="o_max_hint">When a LinkedIn posting shows more applicants (for example "Over 100 applicants"), the badge shows that count instead of checking, which saves your free checks. Click "Check anyway" on the badge to check it. 0 or empty means no limit.</p>
 
-    <label for="myLanguages">Your languages (optional)</label>
-    <input type="text" id="myLanguages" placeholder="e.g. English: native, French: B1" autocomplete="off">
-    <p class="hint">Your real level, in your own words: A1-C2, basic, intermediate, fluent, native. When filled in, it is used instead of what the resume says, so a job that needs fluent French is flagged if you put French: B1.</p>
+    <label for="myLanguages" data-i18n="o_mylang">Your languages (optional)</label>
+    <input type="text" id="myLanguages" placeholder="e.g. English: native, French: B1" data-i18n-ph="o_mylang_ph" autocomplete="off">
+    <p class="hint" data-i18n="o_mylang_hint">Your real level, in your own words: A1-C2, basic, intermediate, fluent, native. When filled in, it is used instead of what the resume says, so a job that needs fluent French is flagged if you put French: B1.</p>
 
-    <label for="apiKey">Gemini API key (optional)</label>
-    <input type="password" id="apiKey" placeholder="Leave empty to use the free daily checks" autocomplete="off">
-    <p class="hint">Without a key you get 3 free checks a day on the shared service. With your own free key there is no daily cap: get one in a minute at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays in this browser and is sent only with your checks.</p>
+    <label for="apiKey" data-i18n="o_key">Gemini API key (optional)</label>
+    <input type="password" id="apiKey" placeholder="Leave empty to use the free daily checks" data-i18n-ph="o_key_ph" autocomplete="off">
+    <p class="hint" data-i18n-html="o_key_hint">Without a key you get 3 free checks a day on the shared service. With your own free key there is no daily cap: get one in a minute at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. The key stays in this browser and is sent only with your checks.</p>
 
-    <label for="serviceUrl">Service URL</label>
+    <label for="serviceUrl" data-i18n="o_url">Service URL</label>
     <input type="url" id="serviceUrl" placeholder="https://fit-check-service.onrender.com">
-    <p class="hint">Change only if you run your own copy (for example http://localhost:8010).</p>
+    <p class="hint" data-i18n="o_url_hint">Change only if you run your own copy (for example http://localhost:8010).</p>
   </fieldset>
 
   <div class="row">
-    <button id="save">Save</button>
-    <button id="test" class="sec">Test connection</button>
-    <button id="clear" class="sec">Clear cached results</button>
+    <button id="save" data-i18n="o_save">Save</button>
+    <button id="test" class="sec" data-i18n="o_test">Test connection</button>
+    <button id="clear" class="sec" data-i18n="o_clear">Clear cached results</button>
     <span id="status"></span>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

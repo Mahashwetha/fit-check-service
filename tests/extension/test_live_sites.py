@@ -5,7 +5,8 @@ Catches sites changing their markup. Skipped unless FITCHECK_LIVE=1:
 
 Each case opens a public job board, takes the first posting it lists (postings expire,
 so none are hard-coded) and runs FitCheckExtract.extract() on it.
-LinkedIn (needs sign-in) and Indeed (bot check) cannot be covered here.
+LinkedIn (needs sign-in) and Indeed (bot check) cannot be covered here; WTTJ and APEC answer
+headless browsers with HTTP 403 and are skipped.
 """
 
 import json
@@ -55,6 +56,8 @@ CASES = {
     # ld+json would also work, but a pass here means the page's own markup was read
     'wttj': (lambda p: _first_link(p, 'https://www.welcometothejungle.com/fr/companies/doctolib/jobs',
                                    r'/companies/doctolib/jobs/[^/?#]+_[a-z0-9]+$'), {'wttj'}),
+    'apec': (lambda p: _first_link(p, 'https://www.apec.fr/candidat/recherche-emploi.html/emploi?motsCles=java',
+                                   r'/detail-offre/\d+[A-Za-z]?'), {'apec'}),
 }
 
 

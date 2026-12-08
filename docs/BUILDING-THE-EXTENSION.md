@@ -45,6 +45,8 @@ FastAPI --> JSON result --> service worker (cached per job + resume) --> badge o
 - **MV3 service worker lifetime**: workers stop after ~30s idle; while a request is pending, call a cheap extension API every 20s.
 - **Cache key = job + resume version + settings**: revisits cost nothing, a new resume gives fresh results.
 - **Save quota**: skip auto-check on LinkedIn jobs with more than N applicants ("Check anyway" button); 3 free checks a day per browser on the shared key, then ask for the user's own free key. A self-hosted service URL isn't capped.
+- **Two languages without `chrome.i18n`**: Chrome's built-in system follows the browser language and can't be switched at runtime, so `i18n.js` holds an English/French dictionary. "Auto" picks French when the posting text is French (stopword count, same idea as the server), the badge has a one-click switch, and the server writes the result text in that language (`output_lang`). Results are cached per language. `_locales/` only translates the store description.
+- **Single-page sites that keep stale data** (APEC): read the description from the page, and use the JobPosting ld+json only when its `url` contains the open offer's id.
 - **All user data in `chrome.storage.local`**: nothing is tied to one person, so it can be shared.
 
 ## 4. Tests

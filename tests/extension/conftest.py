@@ -151,6 +151,8 @@ ROUTES = [
     (r'^https://jobs\.smartrecruiters\.com/Acme/\d+', 'smartrecruiters.html'),
     (r'^https://www\.welcometothejungle\.com/fr/companies/acme/jobs/', 'wttj.html'),
     (r'^https://fr\.indeed\.com/jobs', 'indeed.html'),
+    (r'^https://www\.apec\.fr/candidat/recherche-emploi\.html/emploi/detail-offre/222222222W', 'apec_stale_ld.html'),
+    (r'^https://www\.apec\.fr/candidat/recherche-emploi\.html/emploi/detail-offre/\d+[A-Z]', 'apec.html'),
     (r'^https://www\.linkedin\.com/jobs/view/5550000001', 'linkedin_crowded.html'),
     (r'^https://www\.linkedin\.com/jobs/view/5550000002', 'linkedin_crowded_fr.html'),
     (r'^https://www\.linkedin\.com/jobs/view/5550000003', 'linkedin_few.html'),

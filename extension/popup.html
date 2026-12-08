@@ -27,15 +27,16 @@
   </style>
 </head>
 <body>
-  <h1>Fit-Check <a id="opts">Options</a></h1>
-  <div id="setup" class="warnbox" hidden>No resume set yet. <a href="#" id="setupLink">Upload it in Options</a>.</div>
+  <h1>Fit-Check <a id="opts" data-i18n="p_options">Options</a></h1>
+  <div id="setup" class="warnbox" hidden data-i18n-html="p_setup">No resume set yet. <a href="#" id="setupLink">Upload it in Options</a>.</div>
   <div id="label" class="note"></div>
   <div id="out" class="card" hidden></div>
   <div class="row">
-    <button id="check">Check fit on this page</button>
-    <button id="recheck" class="sec" hidden>Re-check</button>
+    <button id="check" data-i18n="p_check">Check fit on this page</button>
+    <button id="recheck" class="sec" hidden data-i18n="recheck">Re-check</button>
   </div>
   <div id="msg" class="note" style="margin-top:8px"></div>
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

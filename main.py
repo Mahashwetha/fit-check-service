@@ -746,8 +746,10 @@ async def fit_check_upload(
     api_key: str = Form(''),
     jd_text: str = Form(''),
     my_languages: str = Form(''),
+    output_lang: str = Form('en'),
     resume: UploadFile = File(...),
 ):
+    # output_lang: 'fr' writes the result text in French (extension set to French); default English.
     # jd_text: job description already read from the page (browser extension);
     # url is then only metadata. Without jd_text the description is fetched from url.
     # my_languages: the user's own levels ("English: native, French: B1"), overriding the resume.
@@ -768,7 +770,8 @@ async def fit_check_upload(
         raise HTTPException(status_code=400, detail='Could not extract text from resume. Try a different file.')
     try:
         result = score_fit(url.strip(), resume_text, title=title, company=company, api_key=api_key,
-                           jd_text=jd_text, my_languages=my_languages)
+                           jd_text=jd_text, my_languages=my_languages,
+                           output_lang='fr' if output_lang == 'fr' else 'en')
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:

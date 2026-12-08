@@ -124,6 +124,7 @@ def test_languages_setting_fluent_enough(ext):
 
 
 def test_posting_written_in_french_is_flagged(ext):
+    ext.set_storage({'uiLang': 'en'})  # English display even on a French posting
     page = ext.page('https://job-boards.greenhouse.io/acme/jobs/888')
     wait_pill(page, r'71\s+Good')  # flagged, not capped
     assert 'French?' in pill_text(page)
@@ -374,3 +375,136 @@ def test_cap_not_applied_to_own_service(ext):
     wait_pill(page, r'71\s+Good')
     assert ext.storage()['freeUse']['count'] == 3
 
+
+
+# ── Gemini busy (overloaded / per-minute limit) ──────────────────────────────
+
+def _flaky_gemini(monkeypatch, message, fail_times):
+    import scorer
+    real = scorer._call_gemini
+    calls = {'n': 0}
+
+    def flaky(*a, **k):
+        calls['n'] += 1
+        if calls['n'] <= fail_times:
+            raise RuntimeError(message)
+        return real(*a, **k)
+    monkeypatch.setattr(scorer, '_call_gemini', flaky)
+    return calls
+
+
+def test_busy_gemini_is_retried_once(ext, monkeypatch):
+    ext.set_storage({'busyRetryMs': 500})
+    calls = _flaky_gemini(monkeypatch, 'Gemini is temporarily overloaded — please try again in a few seconds.', 1)
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+    assert calls['n'] >= 2
+
+
+def test_busy_gemini_is_not_called_daily_limit(ext, monkeypatch):
+    # own key + Gemini's per-minute limit, twice: "busy", never "Free daily limit reached"
+    ext.set_storage({'busyRetryMs': 200, 'apiKey': 'user-test-key'})
+    _flaky_gemini(monkeypatch, 'Gemini rate limit reached. Add your own Gemini API key to continue.', 99)
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, 'Gemini busy, try again')
+    page.locator(PILL).click()
+    text = page.locator(PANEL).inner_text()
+    assert 'Try again' in text and 'daily limit' not in text.lower()
+
+
+
+# ── French / English display ─────────────────────────────────────────────────
+
+FR_JOB = 'https://job-boards.greenhouse.io/acme/jobs/888'   # posting written in French
+EN_JOB = 'https://job-boards.greenhouse.io/acme/jobs/4012345'
+FR_RULE = 'in French'
+
+
+def test_auto_shows_french_on_french_posting(ext):
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    assert 'Français?' in pill_text(page)
+    assert FR_RULE in GEMINI.prompts[-1], 'results must be asked in French'
+    page.locator(PILL).click()
+    panel = page.locator(PANEL).inner_text().lower()  # section titles are shown in capitals
+    assert 'compétences présentes' in panel and 'relancer' in panel and 'english' in panel
+
+
+def test_auto_keeps_english_on_english_posting(ext):
+    page = ext.page(EN_JOB)
+    wait_pill(page, r'71\s+Good')
+    assert FR_RULE not in GEMINI.prompts[-1]
+    page.locator(PILL).click()
+    assert 'Français' in page.locator(PANEL).inner_text()  # the switch button
+
+
+def test_forced_french_on_english_posting(ext):
+    ext.set_storage({'uiLang': 'fr'})
+    page = ext.page(EN_JOB)
+    wait_pill(page, r'71\s+Bon')
+    assert FR_RULE in GEMINI.prompts[-1]
+
+
+def test_switch_language_from_badge(ext):
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    page.locator(PILL).click()
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English
+    wait_pill(page, r'71\s+Good')
+    assert ext.storage()['uiLang'] == 'en'
+    assert len(GEMINI.prompts) == 2 and FR_RULE not in GEMINI.prompts[-1]
+    assert 'matched' in page.locator(PANEL).inner_text().lower()  # panel stays open, now in English
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # back to French: cached
+    wait_pill(page, r'71\s+Bon')
+    assert len(GEMINI.prompts) == 2, 'the French result was cached'
+
+
+def test_french_error_messages(ext, monkeypatch):
+    import main
+    monkeypatch.setattr(main, 'DAILY_FREE_LIMIT', 0)
+    page = ext.page(FR_JOB)
+    wait_pill(page, 'Limite gratuite du jour atteinte')
+    page.locator(PILL).click()
+    panel = page.locator(PANEL).inner_text()
+    assert 'clé API Gemini' in panel and 'Ouvrir les options' in panel
+
+
+def test_options_page_language(ext):
+    opts = ext.options()
+    assert opts.input_value('#uiLang') == 'auto'
+    assert 'Check automatically' in opts.inner_text('body')
+    opts.select_option('#uiLang', 'fr')
+    assert 'Analyser automatiquement' in opts.inner_text('body')  # preview at once
+    opts.click('#save')
+    wait_for(lambda: opts.locator('#status').inner_text() == 'Enregistré.', msg='saved in French')
+    assert ext.storage()['uiLang'] == 'fr'
+    opts.reload()
+    assert opts.input_value('#uiLang') == 'fr' and 'Analyser automatiquement' in opts.inner_text('body')
+
+
+def test_popup_in_french(ext):
+    ext.set_storage({'uiLang': 'fr'})
+    popup = ext.context.new_page()
+    popup.goto(f'chrome-extension://{ext.id}/popup.html')
+    wait_for(lambda: 'Analyser cette page' in popup.inner_text('body'), msg='popup in French')
+
+
+
+# ── APEC ──────────────────────────────────────────────────────────────────────
+
+APEC = 'https://www.apec.fr/candidat/recherche-emploi.html/emploi/detail-offre/'
+
+
+def test_apec_posting(ext):
+    page = ext.page(APEC + '111111111W?q=java&selectedIndex=0&page=0')
+    wait_pill(page, r'71\s+Bon')  # French posting: French display
+    prompt = GEMINI.prompts[-1]
+    assert 'MARKER-apec' in prompt and 'Profil recherch' in prompt
+    assert 'Mentions légales' not in prompt, 'page chrome must not be scored'
+    assert 'Title: Développeur Java F/H' in prompt and 'Company: Acme Conseil' in prompt
+
+
+def test_apec_ignores_previous_offer_ld_json(ext):
+    page = ext.page(APEC + '222222222W')
+    wait_pill(page, r'71\s+Bon')
+    assert 'Old Offer Co' not in GEMINI.prompts[-1]
