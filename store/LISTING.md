@@ -55,7 +55,7 @@ Open source: github.com/Mahashwetha/fit-check-service
 
 **Graphic assets:**
 - Icon 128x128: `extension/icons/icon128.png`
-- Screenshot 1280x800: `dist/screenshot_1280x800.jpg` (padded from `screenshots/fitcheck_good.png`; the original 892x815 is rejected). Better later: the badge on real job pages, one per site
+- Screenshots 1280x800 (0.2.0): `dist/store_en_1280x800.png` (badge open, English) and `dist/store_fr_1280x800.png` (same job, French); sample job and results, no real person. The old `dist/screenshot_1280x800.jpg` (web app result) can be removed from the listing
 - Small promo tile 440x280: `dist/promo_440x280.png`
 
 ## Privacy practices tab
