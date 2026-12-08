@@ -9,6 +9,7 @@ Endpoints:
   GET  /health
 """
 
+import hmac
 import json
 import os
 from collections import defaultdict
@@ -22,6 +23,7 @@ from typing import List
 from cover_letter_gen import generate_cover_letter
 from resume_parser import parse_resume
 from scorer import score_fit, score_fit_batch_urls, translate_result
+import usage
 
 app = FastAPI(title='Fit-Check Service', version='1.8')
 
@@ -50,6 +52,12 @@ def _get_ip(request: Request) -> str:
     if forwarded:
         return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _usage(request: Request, event: str, **kw):
+    """Anonymous usage counter (see usage.py): never stores IPs, resumes, job text or results."""
+    usage.record(event, ip=_get_ip(request),
+                 client=usage.client_of(request.headers.get('origin', ''), request.url.path), **kw)
 
 
 def _check_quota(ip: str) -> bool:
@@ -773,9 +781,13 @@ async def fit_check_upload(
                            jd_text=jd_text, my_languages=my_languages,
                            output_lang='fr' if output_lang == 'fr' else 'en')
     except RuntimeError as e:
+        _usage(request, 'error')
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
+        _usage(request, 'error')
         raise HTTPException(status_code=500, detail=f'Scoring failed: {e}')
+    _usage(request, 'check', lang='fr' if output_lang == 'fr' else 'en', own_key=bool(api_key),
+           site=usage.site_of(url))
     if not api_key:
         _increment_quota(ip)
         result['free_remaining'] = max(0, DAILY_FREE_LIMIT - _quota[ip]['count'])
@@ -868,6 +880,8 @@ async def fit_check_batch(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'Batch scoring failed: {e}')
 
+    for u in valid_urls:
+        _usage(request, 'check', own_key=bool(api_key), site=usage.site_of(u))
     if not api_key:
         _increment_quota(ip)
     return JSONResponse(content={'results': results, 'count': len(results)})
@@ -890,9 +904,11 @@ def translate(request: Request, body: TranslateJSON):
     try:
         out = translate_result(body.result, 'fr' if body.output_lang == 'fr' else 'en', api_key=body.api_key)
     except RuntimeError as e:
+        _usage(request, 'error')
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'Translation failed: {e}')
+    _usage(request, 'translate')
     return JSONResponse(content=out)
 
 
@@ -904,15 +920,18 @@ class FitCheckJSON(BaseModel):
 
 
 @app.post('/fit-check/json')
-def fit_check_json(body: FitCheckJSON):
+def fit_check_json(request: Request, body: FitCheckJSON):
     if len(body.resume_text.strip()) < 50:
         raise HTTPException(status_code=400, detail='resume_text is too short.')
     try:
         result = score_fit(body.url, body.resume_text, title=body.title, company=body.company)
     except RuntimeError as e:
+        _usage(request, 'error')
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
+        _usage(request, 'error')
         raise HTTPException(status_code=500, detail=f'Scoring failed: {e}')
+    _usage(request, 'check', site=usage.site_of(body.url))
     return result
 
 
@@ -922,16 +941,25 @@ def health():
 
 
 @app.get('/stats')
-def stats():
-    """Today's server-wide request count."""
+def stats(token: str = '', days: int = 30):
+    """Today's in-memory request count, plus the persistent usage counts (usage.py).
+    With STATS_TOKEN set on the server, the usage part needs ?token=<STATS_TOKEN>."""
     today = date.today()
     count = _global["count"] if _global["date"] == today else 0
-    return {
+    out = {
         'date': str(today),
         'requests_today': count,
         'alert_threshold': ALERT_THRESHOLD,
         'alert_sent': _global["alert_sent"] if _global["date"] == today else False,
     }
+    need = os.environ.get('STATS_TOKEN', '')
+    if need and not hmac.compare_digest(token, need):
+        return out
+    try:
+        out['usage'] = usage.summary(max(1, min(days, 365)))
+    except Exception as e:
+        out['usage'] = {'error': f'usage storage unavailable: {e}'}
+    return out
 
 
 @app.get('/config')

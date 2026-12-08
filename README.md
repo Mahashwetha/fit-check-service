@@ -32,7 +32,7 @@ You can also run a **batch compare** — score up to 10 job URLs at once and ran
 - PDF and DOCX resume support
 - Bring-your-own Gemini API key (optional, for power users)
 - Daily free checks per IP with graceful quota prompt
-- `/stats` endpoint showing server-wide daily usage
+- `/stats` endpoint showing server-wide daily usage, plus anonymous usage counts that survive restarts (see below)
 
 ## How Scoring Works
 
@@ -74,6 +74,14 @@ Resume text is parsed in memory and sent to Google's Gemini API for scoring. It 
 
 ## Performance & Availability
 
+### Usage counts
+
+`usage.py` keeps anonymous daily counters: checks, translations and errors by client (extension / web / api), result language, own vs shared key, and job site host. Distinct users per day are counted from a one-way IP hash whose key changes daily, so no IP is stored. Counts never include resumes, job text, results or keys.
+
+- **Upstash Redis** (free tier) when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set: survives restarts and redeploys.
+- Otherwise a local SQLite file (`USAGE_DB_PATH`, default `usage.db`), which Render's free plan wipes on redeploy.
+- `STATS_TOKEN` hides the counts from `/stats` unless `?token=` matches. `USAGE_SECRET` keeps the daily hashes stable across restarts.
+
 Hosted on Render's free tier — the instance sleeps after ~15 minutes of inactivity. The first request after a sleep triggers a cold start (~30–60 seconds). Subsequent requests are fast. The `/health` endpoint can be used to wake the instance before a batch run.
 
 ## Stack
@@ -92,8 +100,35 @@ Hosted on Render's free tier — the instance sleeps after ~15 minutes of inacti
 | `POST` | `/fit-check/batch` | Score up to 10 job URLs |
 | `POST` | `/cover-letter` | Generate a tailored cover letter (on-demand, for 65+ scores) |
 | `GET` | `/config` | Returns `{key_configured: bool}` |
-| `GET` | `/stats` | Server-wide daily request count |
+| `GET` | `/stats` | Today's request count, plus persistent usage counts (`?token=` when `STATS_TOKEN` is set, `?days=` for the window) |
 | `GET` | `/health` | Health check |
+
+## Future Ideas
+
+### LLM-as-judge for cover letters (not built yet)
+
+Today the cover letter's guardrails ("every fact must be in the resume", "don't re-label the domain", "no fake upskilling") live only inside `COVER_PROMPT`; the only code check is `_opening()` (company named, no banned phrases). Nothing independently verifies the matched and gap paragraphs.
+
+Idea, modelled on SumUp's AML narrative evaluator ([article](https://sumup.com/careers/evaluating-llm-application), 2023): after generating, make a second Gemini call that judges the letter against the resume and JD and returns JSON.
+
+| Criterion (0-5) | Checks |
+|---|---|
+| Faithfulness | Every claim, number and technology is in the resume; list `unsupported_claims` |
+| JD coverage | Letter addresses the JD's top 3 requirements |
+| Domain honesty | Past work described as in the resume (surveillance is not "payments") |
+| Gap honesty | Gap paragraph admits gaps, no invented "currently learning" |
+| Specificity | Concrete evidence, not generic filler |
+
+```json
+{"faithfulness": 4, "jd_coverage": 5, "domain_honesty": 5, "gap_honesty": 3, "specificity": 4,
+ "overall": 4.2, "unsupported_claims": ["'led a team of 8' - resume says mentored juniors"], "fix": "Remove team size"}
+```
+
+- **UI:** "Letter quality 4.2/5" badge; highlight `unsupported_claims` in amber.
+- **Auto-retry:** if faithfulness < 4, regenerate once with the judge's feedback added to the prompt.
+- **Measured number:** generate letters for ~20 real tracker jobs, score them by hand, compare with the judge and report agreement (e.g. "judge agreed with manual review on X% of letters, caught N hallucinated claims"). SumUp did not publish an agreement figure.
+- **Bias guards (from SumUp):** one hand-labelled "perfect 5" few-shot example; tell the judge length earns no points; ideally judge with a different model than the generator (self-enhancement bias).
+- **Cost:** one extra Gemini call per letter; reuse the existing delay and 429 retry.
 
 ## Local Dev
 

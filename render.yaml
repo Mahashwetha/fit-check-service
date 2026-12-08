@@ -6,3 +6,13 @@ services:
     envVars:
       - key: GEMINI_API_KEY
         sync: false   # set manually in Render dashboard — never committed to git
+      # Persistent anonymous usage counts (usage.py). Without these, counts go to a
+      # local SQLite file that Render's free plan wipes on every redeploy.
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: USAGE_SECRET     # keeps the daily user hashes stable across restarts
+        generateValue: true
+      - key: STATS_TOKEN      # /stats?token=... shows the usage counts; without it they are public
+        sync: false
