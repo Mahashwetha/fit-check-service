@@ -551,6 +551,42 @@ def find_languages(text: str) -> dict:
     return found
 
 
+# Words that turn a language name into a requirement ("fluent English", "French required",
+# "speak German", "anglais courant"). A bare mention ("models trained for French clinical
+# text", "our French customers") is not one.
+_ASK_RE = re.compile(
+    r'\b(?:speak(?:s|ing)?|spoken|written|writing|oral|verbal|communicat\w*|required|requis\w*|'
+    r'mandatory|obligatoire|must|essential|indispensable|exig\w*|skills?|comp[ée]tences?|'
+    r'ma[iî]trise\w*|ma[iî]triser|parl\w*|pratique|knowledge|command|'
+    r'a plus|nice to have|appreciated|appr[ée]ci[ée]\w*|souhait\w*|bonus|plus)\b', re.I)
+
+
+def language_asked(description: str, lang: str) -> bool:
+    """True when the job text asks for lang: a level word or a requirement word in the same
+    clause as the language name. Gemini sometimes lists a language only because the text
+    names it (Doctolib: "medical language models trained for French clinical text")."""
+    text = description or ''
+    for m in _ALIAS_RE.finditer(text):
+        if _LANG_ALIASES[m.group(1).lower()] != lang:
+            continue
+        before = text[max(0, m.start() - 50):m.start()]
+        after = text[m.end():m.end() + 50]
+        # a "Languages:" / "Langues" heading right before the name, possibly after other
+        # languages of the same list ("Languages\n- English\n- French")
+        head = _ALIAS_RE.sub(' ', text[max(0, m.start() - 80):m.start()])
+        head = re.sub(r'(?:[\s,/&•*:\-–]|\band\b|\bet\b)+$', '', head, flags=re.I)
+        if re.search(r'\b(?:languages?|langues?)$', head, re.I):
+            return True
+        before = re.split(r'[.;:\n•|]', before)[-1]
+        after = re.split(r'[.;:\n•|]', after)[0]
+        window = f'{before} {after}'
+        if any(rx.search(window) for _, rx in _LEVEL_RE) or _ASK_RE.search(window):
+            return True
+        if re.search(r'\b(?:in|en)\s*$', before, re.I):  # "work in French", "en anglais"
+            return True
+    return False
+
+
 def apply_language_check(result: dict, description: str, resume_text: str, my_languages: str = '') -> None:
     """Compares the spoken languages a job needs with the candidate's, including the level.
 
@@ -592,6 +628,8 @@ def apply_language_check(result: dict, description: str, resume_text: str, my_la
         lang = normalize_language(item.get('language', ''))
         if not lang:
             continue
+        if len((description or '').strip()) >= 200 and not language_asked(description, lang):
+            continue  # Gemini listed a language the text only mentions, never asks for
         kind = 'mandatory' if str(item.get('level', '')).lower().startswith('mand') else 'nice-to-have'
         need = jd_levels.get(lang) or parse_level(str(item.get('min_level', ''))) or DEFAULT_REQUIRED_LEVEL
         if lang not in required or kind == 'mandatory':
