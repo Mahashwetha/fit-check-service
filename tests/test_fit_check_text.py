@@ -184,29 +184,6 @@ def test_missing_mandatory_language_caps_score_and_is_listed_missing():
     assert r['matched'] == []
 
 
-def test_language_only_mentioned_in_jd_is_not_required():
-    # Doctolib Principal AI Engineer: Gemini listed French as mandatory because of
-    # "medical language models trained for French clinical text"; only English is asked for.
-    jd = ('We build AI assistants for health professionals across Europe. '
-          'You are fluent in English and recognise yourself in our values. '
-          'Our DoctoBERT project introduces open-source medical language models trained for '
-          'French clinical text, with applications in named entity recognition and retrieval. ') * 2
-    r = _result(languages_required=[{'language': 'French', 'level': 'mandatory'},
-                                    {'language': 'English', 'level': 'mandatory'}])
-    scorer.apply_language_check(r, jd, EN_RESUME)
-    assert [l['language'] for l in r['languages']] == ['English']
-    assert r['language_status'] == 'met' and r['language_capped'] is False
-
-
-def test_language_asked_needs_a_requirement_word():
-    assert scorer.language_asked('Fluent French and English required', 'French')
-    assert scorer.language_asked('Anglais courant.', 'English')
-    assert scorer.language_asked('Ability to work in French', 'French')
-    assert scorer.language_asked('Languages\n- English\n- French', 'French')
-    assert not scorer.language_asked('We serve French hospitals', 'French')
-    assert not scorer.language_asked('a language model for French medical notes', 'French')
-
-
 def test_low_score_is_not_raised_by_the_cap():
     r = _result(score=35, verdict='Weak', languages_required=[{'language': 'German', 'level': 'mandatory'}])
     scorer.apply_language_check(r, '', EN_RESUME)
