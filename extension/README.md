@@ -12,7 +12,7 @@ The extension reads the job description from the page you are looking at and sen
 
 ## Install
 
-**From the Chrome Web Store:** [Auto Fit-Check](https://chromewebstore.google.com/detail/fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo) → **Add to Chrome** (Chrome, Edge, Brave, Comet).
+**From the Chrome Web Store:** [Auto Fit-Check](https://chromewebstore.google.com/detail/auto-fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo) → **Add to Chrome** (Chrome, Edge, Brave, Comet).
 
 **From this folder (development):**
 
