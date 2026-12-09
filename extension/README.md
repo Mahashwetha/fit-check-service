@@ -6,9 +6,9 @@ The extension reads the job description from the page you are looking at and sen
 
 ## Demo
 
-[![Auto Fit-Check demo: the badge scores a job posting, opens the details, switches to French](../docs/autofitcheck-demo-poster.jpg)](../docs/autofitcheck-demo.mp4)
+[![Auto Fit-Check demo: the badge scores a job posting, opens the details, switches to French](../docs/autofitcheck-demo-poster.jpg)](https://youtu.be/kMGARNIqNjg)
 
-[Watch the 40-second demo](../docs/autofitcheck-demo.mp4): a job page loads, the purple badge checks it, the details open, one click switches to French (same score), and a French posting gets French results on its own. Sample job and resume.
+[Watch the 40-second demo on YouTube](https://youtu.be/kMGARNIqNjg) (or [the mp4 file](../docs/autofitcheck-demo.mp4)): a job page loads, the purple badge checks it, the details open, one click switches to French (same score), and a French posting gets French results on its own. Sample job and resume.
 
 ## Install
 

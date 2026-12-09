@@ -56,6 +56,7 @@ Open source: github.com/Mahashwetha/fit-check-service
 **Graphic assets:**
 - Icon 128x128: `extension/icons/icon128.png`
 - Screenshots 1280x800 (0.2.0): `dist/store_en_1280x800.png` (badge open, English) and `dist/store_fr_1280x800.png` (same job, French); sample job and results, no real person. The old `dist/screenshot_1280x800.jpg` (web app result) can be removed from the listing
+- Promo video (YouTube, unlisted): https://youtu.be/kMGARNIqNjg
 - Small promo tile 440x280: `dist/promo_440x280.png`
 
 ## Privacy practices tab

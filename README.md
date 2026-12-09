@@ -9,9 +9,9 @@ Live at: https://fit-check-service.onrender.com/
 The same scoring, right on the job page: a purple badge scores the posting as soon as you open it, in English or French.
 Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/fit-check/hhnhfbeggcajdedaoedpfceajjlgiemo), see [extension/README.md](extension/README.md) and the one-page [user guide](docs/Fit-Check-User-Guide.pdf).
 
-[![Auto Fit-Check demo](docs/autofitcheck-demo-poster.jpg)](docs/autofitcheck-demo.mp4)
+[![Auto Fit-Check demo](docs/autofitcheck-demo-poster.jpg)](https://youtu.be/kMGARNIqNjg)
 
-[Watch the 40-second demo](docs/autofitcheck-demo.mp4)
+[Watch the 40-second demo on YouTube](https://youtu.be/kMGARNIqNjg)
 
 ## Screenshots
 
