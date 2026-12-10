@@ -135,13 +135,27 @@ def _call_gemini_model(model: str, prompt: str, api_key: str, temperature: float
             if resp.status_code == 401:
                 raise RuntimeError('Invalid Gemini API key. Please check your key and try again.')
             resp.raise_for_status()
-            return resp.json()['candidates'][0]['content']['parts'][0]['text']
+            # the reply can come in several parts: a JSON object split across them broke when only the
+            # first was read ("Unbalanced JSON"); thought parts are not part of the answer
+            parts = resp.json()['candidates'][0]['content'].get('parts', [])
+            return ''.join(p.get('text', '') for p in parts if not p.get('thought'))
         except RuntimeError:
             raise
         except requests.exceptions.RequestException:
             if attempt < attempts - 1:
                 time.sleep(5 * (attempt + 1))
     return 'busy'
+
+
+def _gemini_json(prompt: str, kind: str = 'object', api_key: str = '', **kw):
+    """Gemini's reply parsed as JSON. A cut-off or malformed reply is asked for once more before failing."""
+    for attempt in range(2):
+        raw = _call_gemini(prompt, api_key=api_key, **kw)
+        try:
+            return json.loads(_extract_json(raw, kind=kind))
+        except ValueError:  # json.JSONDecodeError is a ValueError too
+            if attempt == 1:
+                raise RuntimeError('Gemini sent an incomplete answer twice. Please try again.')
 
 
 # ── Job description fetching ──────────────────────────────────────────────────
@@ -414,8 +428,7 @@ Rules:
 - languages_required: spoken languages the JD explicitly asks for (never programming languages); "fluent", "required", "must" mean mandatory; "a plus", "nice to have", "appreciated" mean nice-to-have; empty list if none stated
 - languages_resume: spoken languages listed or clearly evidenced on the resume, with the level the resume states (A1/A2 = basic, B1 = intermediate, B2/C1 = fluent, C2 = native); empty list if none {lang_rule}"""
 
-    raw = _call_gemini(prompt, api_key=api_key)
-    result = json.loads(_extract_json(raw, kind='object'))
+    result = _gemini_json(prompt, kind='object', api_key=api_key)
     result['description_used'] = has_desc
     if not has_desc:
         # Without a JD, Gemini fills title/company from the resume (the candidate's own job)
@@ -759,8 +772,7 @@ Reply ONLY with a JSON array — one object per job, same order, no extra text:
 
 Scoring: Strong 80+, Good 65-79, Moderate 40-64, Weak <40. Be honest and specific."""
 
-    raw = _call_gemini(prompt, api_key=api_key)
-    results = json.loads(_extract_json(raw, kind='array'))
+    results = _gemini_json(prompt, kind='array', api_key=api_key)
 
     # Merge url + description_used back in and sort by score desc
     for i, r in enumerate(results):

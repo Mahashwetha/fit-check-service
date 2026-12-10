@@ -105,3 +105,28 @@ def test_retry_recovers_on_same_model(calls):
     calls.replies['gemini-2.5-flash-lite'] = [503, 200]
     assert scorer._call_gemini('hi', api_key='k') == 'reply from gemini-2.5-flash-lite'
     assert [m for m, _ in calls] == ['gemini-2.5-flash-lite', 'gemini-2.5-flash-lite']
+
+
+def test_reply_split_in_parts_is_joined(monkeypatch):
+    class R:
+        status_code = 200
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {'candidates': [{'content': {'parts': [
+                {'text': 'thinking...', 'thought': True}, {'text': '{"score": 82, '}, {'text': '"verdict": "Strong"}'}]}}]}
+    monkeypatch.setattr(scorer, '_call_gemini', REAL_CALL_GEMINI)
+    monkeypatch.setattr(scorer.requests, 'post', lambda *a, **k: R())
+    assert scorer._gemini_json('p', api_key='k') == {'score': 82, 'verdict': 'Strong'}
+
+
+def test_cut_off_reply_is_asked_again_once(monkeypatch):
+    replies = iter(['{"score": 82, "matched": [{"skill": "Java"', '{"score": 82, "verdict": "Strong"}'])
+    monkeypatch.setattr(scorer, '_call_gemini', lambda *a, **k: next(replies))
+    assert scorer._gemini_json('p', api_key='k')['verdict'] == 'Strong'
+
+
+def test_cut_off_twice_gives_a_readable_error(monkeypatch):
+    monkeypatch.setattr(scorer, '_call_gemini', lambda *a, **k: '{"score": 82, "matched": [')
+    with pytest.raises(RuntimeError, match='incomplete answer'):
+        scorer._gemini_json('p', api_key='k')
