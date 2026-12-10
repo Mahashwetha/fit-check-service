@@ -479,7 +479,8 @@ def test_switch_language_from_badge(ext):
     page.locator(PILL).click()
     page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English
     wait_pill(page, r'71\s+Good')
-    assert ext.storage()['uiLang'] == 'en'
+    # this job only: the saved setting is left as the user chose it in options (her rule 2026-12-10)
+    assert 'uiLang' not in ext.storage()
     # translated, not scored again: same score and skills, only the text changes
     assert len(GEMINI.prompts) == 2 and GEMINI.prompts[-1].startswith('Translate every value') and 'into English' in GEMINI.prompts[-1]
     panel = page.locator(PANEL).inner_text()
@@ -488,6 +489,27 @@ def test_switch_language_from_badge(ext):
     page.locator('#fit-check-badge-host [data-act="lang"]').click()   # back to French: cached
     wait_pill(page, r'71\s+Bon')
     assert len(GEMINI.prompts) == 2, 'the French result was cached'
+
+
+def test_badge_switch_does_not_change_other_jobs(ext):
+    # switch the French job to English, then open an English job and the French job again: both follow
+    # Auto (the posting's language), because the badge button never changes the saved setting
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Bon')
+    page.locator(PILL).click()
+    page.locator('#fit-check-badge-host [data-act="lang"]').click()   # -> English, this job only
+    wait_pill(page, r'71\s+Good')
+    en = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(en, r'71\s+Good')
+    again = ext.page(FR_JOB)
+    wait_pill(again, r'71\s+Bon')
+    assert 'uiLang' not in ext.storage()
+
+
+def test_language_saved_in_options_overrides_auto(ext):
+    ext.set_storage({'uiLang': 'en'})  # what Save in options stores
+    page = ext.page(FR_JOB)
+    wait_pill(page, r'71\s+Good')
 
 
 def test_switch_when_gemini_busy_shows_untranslated_at_once(ext, monkeypatch):

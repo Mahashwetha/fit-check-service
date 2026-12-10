@@ -25,7 +25,13 @@
   let L = 'en';
   const T = (key, vars) => I.t(L, key, vars);
   const pageGuess = () => ((document.documentElement.lang || '').toLowerCase().startsWith('fr') ? 'fr' : 'en');
-  const pickLang = () => { L = I.resolve(uiSetting, postingLang || pageGuess()); return L; };
+  // The badge's Français / English button changes only the job it is on (jobLang, this tab, until reload);
+  // the saved setting changes only in options.
+  const jobLang = new Map();  // job key -> 'en' | 'fr'
+  const pickLang = (key = state.key) => {
+    L = jobLang.get(key) || I.resolve(uiSetting, postingLang || pageGuess());
+    return L;
+  };
 
   // ── Badge (shadow DOM keeps page CSS out) ──────────────────────────────────
   const host = document.createElement('div');
@@ -232,9 +238,8 @@
 
   function switchLang() {
     const next = L === 'fr' ? 'en' : 'fr';
-    uiSetting = next;
+    jobLang.set(state.key, next);  // this job only: the setting stays as the user chose it in options
     L = next;
-    chrome.storage.local.set({ uiLang: next }).catch(() => {});
     if (state.phase === 'done' || state.phase === 'error') {
       runCheck({ manual: true });  // cached result in the new language, or a new check
     } else {
@@ -283,12 +288,12 @@
     if (manual && dismissedKey === info.key) dismissedKey = null;
     expanded = manual ? expanded : false;
     if (info.key !== state.key) postingLang = '';
-    pickLang();
+    pickLang(info.key);
     setState({ key: info.key, phase: 'loading', result: null, error: null, code: null, msgKey: null });
     const job = await extractStable(myRun);
     if (!job || myRun !== runId) return;
     postingLang = I.detect(job.text);
-    job.lang = pickLang();
+    job.lang = pickLang(info.key);
     if (job.text.length < (manual ? 150 : MIN_JD_CHARS)) {
       if (manual) {
         setState({ phase: 'error', code: 'no_jd', msgKey: 'm_no_jd', error: I.t('en', 'm_no_jd') });
@@ -348,7 +353,7 @@
     maxApplicants = s && typeof s.maxApplicants === 'number' ? s.maxApplicants : DEFAULT_MAX_APPLICANTS;
     uiSetting = (s && s.uiLang) || 'auto';
     postingLang = '';
-    pickLang();
+    pickLang(info.key);
     if (!s || !s.autoCheck) { setState({ key: info.key, phase: 'idle' }); return; }
     if (!s.hasResume) {
       setState({ key: info.key, phase: 'error', code: 'no_resume', msgKey: 'm_no_resume', error: I.t('en', 'm_no_resume') });
@@ -367,10 +372,11 @@
     }
   }
 
-  // language changed in options or from another tab's badge: relabel this badge
+  // language saved in options: it wins over the per-job switches made so far
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.uiLang) return;
     uiSetting = changes.uiLang.newValue || 'auto';
+    jobLang.clear();
     pickLang();
     if (state.phase !== 'idle') render();
   });
