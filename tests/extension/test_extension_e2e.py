@@ -154,6 +154,24 @@ def test_linkedin_side_panel_follows_job_switch(ext):
     assert 'Company: Acme Two\n' in GEMINI.prompts[1]
 
 
+def test_linkedin_2026_search_layout_waits_for_the_job_panel(ext):
+    # /jobs/search-results/: hashed classes, no h1, the results list in <main> and the job panel 3 s late.
+    # The list must never be scored (every job got the same made-up result before).
+    page = ext.page('https://www.linkedin.com/jobs/search-results/?keywords=java&currentJobId=333')
+    wait_pill(page, r'71\s+Good', timeout=25)
+    assert GEMINI.markers() == ['MARKER-li-333']
+    assert 'LIST-NOISE' not in GEMINI.prompts[0], 'the results list was sent as the job description'
+    assert 'Title: Développeur Java Spring Boot Confirmé H/F\n' in GEMINI.prompts[0]
+    assert 'Company: NEXTON\n' in GEMINI.prompts[0]
+
+    page.click('#job-444')  # the panel empties, then shows the new job 3 s later
+    wait_pill(page, r'84\s+Strong', timeout=25)
+    assert GEMINI.markers() == ['MARKER-li-333', 'MARKER-li-444']
+    assert 'LIST-NOISE' not in GEMINI.prompts[1]
+    assert 'Title: Tech Lead Java / Spark\n' in GEMINI.prompts[1]
+    assert 'Company: GEC _ Global Experts Consulting\n' in GEMINI.prompts[1]
+
+
 def test_revisit_uses_cache(ext):
     url = 'https://job-boards.greenhouse.io/acme/jobs/4012345'
     page = ext.page(url)

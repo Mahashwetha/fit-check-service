@@ -126,6 +126,20 @@
         '.jobs-unified-top-card__company-name',
         '.topcard__org-name-link',
       ],
+      // 2026-12 search layout (/jobs/search-results/): hashed class names and no h1. The open job's title is
+      // the link to its /jobs/view/<id> page, the company a link labelled "Company, NEXTON."
+      titleFallback() {
+        const id = this.jobId();
+        return id ? textOf(document.querySelector(`main a[href*="/jobs/view/${id}"]`)) : '';
+      },
+      companyFallback() {
+        const a = document.querySelector('main a[aria-label^="Company, "], main a[aria-label^="Entreprise, "]');
+        const m = a && a.getAttribute('aria-label').match(/^(?:Company|Entreprise),\s*(.+?)\.?$/);
+        return m ? m[1] : '';
+      },
+      // While the open job's panel loads, the page text is the results list: never send it (every job
+      // then got the same made-up result). No description yet = wait for it.
+      noPageText: true,
       noLd: true, // LinkedIn pages carry no reliable JobPosting ld+json for the open panel
       // the top card of the open job ("Paris · 2 days ago · Over 100 applicants")
       topCard: [
@@ -365,10 +379,11 @@
       if (!title) title = ld.title;
       if (!company) company = ld.company;
     }
-    if (text.length < TRUST) {
+    if (text.length < TRUST && !(s && info.isJobPage && s.noPageText)) {
       const main = genericMainText();
       if (main.length > text.length) { text = main; source = 'page text'; }
     }
+    if (!title && s && info.isJobPage && s.titleFallback) title = s.titleFallback() || '';
     if (!company && s && s.companyFallback) company = s.companyFallback() || '';
     if (!title || !company) {
       const meta = parseTitleMeta();

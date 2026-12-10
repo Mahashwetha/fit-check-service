@@ -51,7 +51,7 @@ class GeminiLog:
 
 
 GEMINI = GeminiLog()
-SCORES = {'MARKER-li-222': (84, 'Strong'), 'MARKER-fr-required': (78, 'Good')}
+SCORES = {'MARKER-li-222': (84, 'Strong'), 'MARKER-li-444': (84, 'Strong'), 'MARKER-fr-required': (78, 'Good')}
 LANGS = {'MARKER-fr-required': [{'language': 'French', 'level': 'mandatory'}]}
 
 
@@ -162,6 +162,7 @@ ROUTES = [
     (r'^https://www\.linkedin\.com/jobs/view/5550000003', 'linkedin_few.html'),
     (r'^https://www\.linkedin\.com/jobs/view/', 'linkedin_view.html'),
     (r'^https://www\.linkedin\.com/jobs/search/', 'linkedin_search.html'),
+    (r'^https://www\.linkedin\.com/jobs/search-results/', 'linkedin_search_results.html'),
     # pages on a supported host that are not job postings: no auto-check, manual only
     (r'^https://jobs\.lever\.co/acme/about', 'generic.html'),
     (r'^https://jobs\.lever\.co/acme/empty', 'empty.html'),

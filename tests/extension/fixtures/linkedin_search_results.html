@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>java software engineer | LinkedIn</title></head><body>
+<!-- LinkedIn's 2026-12 search layout (/jobs/search-results/): hashed class names, no h1, the results list
+     inside <main>, the open job's panel rendered a few seconds after a click. -->
+<main class="mqxke0">
+  <div class="mqxay3">
+    <div role="button" class="mqxa1" id="job-333">LIST-NOISE Développeur Java Spring Boot Confirmé H/F NEXTON Paris (On-site) Viewed Easy Apply Be an early applicant</div>
+    <div role="button" class="mqxa1" id="job-444">LIST-NOISE Tech Lead Java / Spark GEC _ Global Experts Consulting Nanterre (Hybrid) You'd be a top applicant Posted 1 day ago Easy Apply</div>
+    <div role="button" class="mqxa1">LIST-NOISE Staff Software Engineer, Google Earth Google Paris (On-site) 5 connections work here Viewed Promoted</div>
+    <div role="button" class="mqxa1">LIST-NOISE Senior Java Software Engineer - Connected Products Decathlon Digital Paris Hybrid Posted 2 days ago</div>
+  </div>
+  <div class="mqxg3v" id="panel"></div>
+</main>
+<script>
+const DESC = 'We build data platforms for European merchants. You will design and run Python services, model data in PostgreSQL and deploy on Kubernetes. Requirements: 5+ years of backend Python, strong SQL, Kafka or other event streaming, Terraform is a plus. Fluent English required. You will own services end to end, from design reviews to on-call, and work closely with product and data science.';
+function show(id, title, company, marker) {
+  document.getElementById('panel').innerHTML =
+    `<a class="mqxj1" aria-label="Company, ${company}." href="https://www.linkedin.com/company/x/">${company}</a>` +
+    `<a class="mqxj2" href="https://www.linkedin.com/jobs/view/${id}/?trackingId=x">${title}</a>` +
+    `<div class="mqxke6"><div class="mqxazb"><h2 class="mqxjsm">About the job</h2></div>` +
+    `<div class="mqxg4b"><p>${marker} ${DESC}</p></div></div>`;
+}
+function open(id, title, company, marker) {
+  history.pushState(null, '', `/jobs/search-results/?keywords=java&currentJobId=${id}`);
+  document.getElementById('panel').innerHTML = '';   // skeleton while the job loads
+  setTimeout(() => show(id, title, company, marker), 3000);
+}
+const first = new URL(location.href).searchParams.get('currentJobId');
+if (first === '333') setTimeout(() => show('333', 'Développeur Java Spring Boot Confirmé H/F', 'NEXTON', 'MARKER-li-333'), 3000);
+document.getElementById('job-444').addEventListener('click', () =>
+  open('444', 'Tech Lead Java / Spark', 'GEC _ Global Experts Consulting', 'MARKER-li-444'));
+</script></body></html>

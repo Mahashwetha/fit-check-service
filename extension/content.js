@@ -8,7 +8,7 @@
   const WATCH_MS = 1000;      // how often to look for SPA navigation
   const DEBOUNCE_MS = 1500;   // wait for the new job panel to render
   const RETRY_MS = 700;
-  const RETRIES = 8;
+  const RETRIES = 12;       // ~8 s: the 2026-12 LinkedIn search panel can take several seconds
   const MIN_JD_CHARS = 120;  // short but real postings exist; the server needs > 100
   const DEFAULT_MAX_APPLICANTS = 25;  // auto-check only jobs with this many applicants or fewer (0 = no limit)
   let maxApplicants = DEFAULT_MAX_APPLICANTS;
