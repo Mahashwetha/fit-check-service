@@ -19,10 +19,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 GEMINI_MODEL = 'gemini-2.5-flash-lite'
-GEMINI_URL = (
-    f'https://generativelanguage.googleapis.com/v1beta/models/'
-    f'{GEMINI_MODEL}:generateContent'
-)
+# Google's free tier counts each model's daily quota separately (2026-12: 20 requests/day per model on
+# flash-lite). When a model is out of quota (429) or still overloaded after retries, the next one is tried.
+GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash']
+GEMINI_MODELS = [GEMINI_MODEL] + GEMINI_FALLBACK_MODELS
+
+
+def _gemini_url(model: str) -> str:
+    return f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+
+
+GEMINI_URL = _gemini_url(GEMINI_MODEL)
 
 
 def _extract_json(raw: str, kind: str = 'object') -> str:
@@ -89,19 +96,31 @@ def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2, attem
     if not api_key:
         raise RuntimeError('No Gemini API key provided. Enter your key in the form or set GEMINI_API_KEY on the server.')
 
-    payload = {
-        'contents': [{'parts': [{'text': prompt}]}],
-        'generationConfig': {
-            'temperature': temperature,
-            'maxOutputTokens': 8192,
-        },
-    }
-    last_exc = None
+    rate_limited = False
+    for model in GEMINI_MODELS:
+        outcome = _call_gemini_model(model, prompt, api_key, temperature, attempts)
+        if outcome == 'rate_limited':
+            rate_limited = True
+            continue  # this model's quota is used up: the next model has its own
+        if outcome == 'busy':
+            continue
+        return outcome
+    if rate_limited:
+        raise RuntimeError('Gemini rate limit reached. Add your own Gemini API key to continue.')
+    raise RuntimeError('Gemini is temporarily overloaded — please try again in a few seconds.')
+
+
+def _call_gemini_model(model: str, prompt: str, api_key: str, temperature: float, attempts: int) -> str:
+    """The reply text, or 'rate_limited' (429) / 'busy' (still overloaded after the retries)."""
+    config = {'temperature': temperature, 'maxOutputTokens': 8192}
+    if model == 'gemini-2.5-flash':
+        config['thinkingConfig'] = {'thinkingBudget': 0}  # no thinking: as fast as flash-lite, same JSON
+    payload = {'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': config}
     for attempt in range(attempts):
         try:
             # key in a header, never in the URL: request errors include the URL and can reach the browser
             resp = requests.post(
-                GEMINI_URL,
+                _gemini_url(model),
                 headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
                 json=payload,
                 timeout=30,
@@ -110,20 +129,19 @@ def _call_gemini(prompt: str, api_key: str = '', temperature: float = 0.2, attem
                 time.sleep(5 * (attempt + 1))  # 5s, 10s — retry only on server errors
                 continue
             if resp.status_code == 429:
-                raise RuntimeError('Gemini rate limit reached. Add your own Gemini API key to continue.')
+                return 'rate_limited'
             if resp.status_code in (500, 503):
-                # still failing after the retries: Google is busy, not a quota problem
-                raise RuntimeError('Gemini is temporarily overloaded — please try again in a few seconds.')
+                return 'busy'  # still failing after the retries: Google is busy, not a quota problem
             if resp.status_code == 401:
                 raise RuntimeError('Invalid Gemini API key. Please check your key and try again.')
             resp.raise_for_status()
             return resp.json()['candidates'][0]['content']['parts'][0]['text']
         except RuntimeError:
             raise
-        except requests.exceptions.RequestException as e:
-            last_exc = e
-            time.sleep(5 * (attempt + 1))
-    raise RuntimeError('Gemini is temporarily overloaded — please try again in a few seconds.')
+        except requests.exceptions.RequestException:
+            if attempt < attempts - 1:
+                time.sleep(5 * (attempt + 1))
+    return 'busy'
 
 
 # ── Job description fetching ──────────────────────────────────────────────────
