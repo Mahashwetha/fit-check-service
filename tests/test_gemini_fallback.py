@@ -13,6 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import scorer  # noqa: E402
 
+# the extension e2e suite replaces scorer._call_gemini for the whole session: keep the real one
+REAL_CALL_GEMINI = scorer._call_gemini
+
 
 class FakeResp:
     def __init__(self, status, text='OK'):
@@ -43,6 +46,7 @@ def calls(monkeypatch):
         status = statuses.pop(0) if len(statuses) > 1 else statuses[0]
         return FakeResp(status, text=f'reply from {model}')
 
+    monkeypatch.setattr(scorer, '_call_gemini', REAL_CALL_GEMINI)
     monkeypatch.setattr(scorer.requests, 'post', fake_post)
     monkeypatch.setattr(scorer.time, 'sleep', lambda s: None)
     return log

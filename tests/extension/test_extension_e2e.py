@@ -87,6 +87,16 @@ def test_auto_check_on_job_site(ext, site, url, marker, title, company, noise):
         assert part.lower() in panel.lower(), f'{part!r} missing from panel'
 
 
+def test_badge_is_not_machine_translated(ext):
+    # Chrome's "Translate this page" skips translate="no" / .notranslate, so it can't reword the result
+    page = ext.page('https://job-boards.greenhouse.io/acme/jobs/4012345')
+    wait_pill(page, r'71\s+Good')
+    host = page.locator('#fit-check-badge-host')
+    assert host.get_attribute('translate') == 'no'
+    assert 'notranslate' in (host.get_attribute('class') or '')
+    assert page.locator('#fit-check-badge-host .wrap').get_attribute('translate') == 'no'
+
+
 def test_short_description_is_not_swamped_by_page_text(ext):
     page = ext.page('https://job-boards.greenhouse.io/acme/jobs/999')
     wait_pill(page, r'71\s+Good')

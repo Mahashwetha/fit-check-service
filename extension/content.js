@@ -30,6 +30,10 @@
   // ── Badge (shadow DOM keeps page CSS out) ──────────────────────────────────
   const host = document.createElement('div');
   host.id = 'fit-check-badge-host';
+  // Chrome's "Translate this page" would otherwise machine-translate the badge too (a French result turned
+  // into "Existing skills", "obligatory"...). The badge has its own Français / English switch.
+  host.setAttribute('translate', 'no');
+  host.classList.add('notranslate');
   // right edge: the pill stays at mid-height, the panel opens above it
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483646; right: 16px; top: calc(50% - 25px);';
   const root = host.attachShadow({ mode: 'open' });
@@ -78,7 +82,7 @@
       .tag.no { background: #fee2e2; color: #b91c1c; } .tag.maybe { background: #fef3c7; color: #92400e; }
       .lang li.no { color: #b91c1c; } .lang li.maybe { color: #92400e; } .lang li.ok { color: #047857; }
     </style>
-    <div class="wrap"><div class="pill" role="button" tabindex="0"></div><div class="panel" hidden></div></div>`;
+    <div class="wrap notranslate" translate="no"><div class="pill" role="button" tabindex="0"></div><div class="panel" hidden></div></div>`;
   const pill = root.querySelector('.pill');
   const panel = root.querySelector('.panel');
   let expanded = false;
